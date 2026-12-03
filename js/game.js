@@ -1,0 +1,1641 @@
+/**
+ * Pavogta žvaigždė – Pagrindinis žaidimo variklis (MVP).
+ *
+ * Atsakomybės:
+ * - requestAnimationFrame ciklas su delta time (dt)
+ * - 2D top-down šiaurės pasaulio, zonų, kliūčių, kontrolinių taškų ir šukių piešimas
+ * - WASD / rodyklių judėjimas su `effectiveSpeed = baseSpeed * speedMultiplier`
+ * - Nepralaidžių kliūčių kolizijų sprendimas
+ * - 3 snaigių gyvybių sistema + 1.5s apsauga + grįžimas į checkpoint su laiko atsukimu
+ * - Iliustruotos istorijos kortelės su typewriter efektu, teksto garseliu ir laikmačio pristabdymu
+ * - Pergalės, pralaimėjimo ir restart būsenos
+ */
+(function (global) {
+  'use strict';
+
+  const StolenStar = (global.StolenStar = global.StolenStar || {});
+  const CONFIG = StolenStar.CONFIG;
+
+  const GAME_STATE = {
+    START: 'START',
+    PLAYING: 'PLAYING',
+    STORY_CARD: 'STORY_CARD',
+    VICTORY: 'VICTORY',
+    DEFEAT: 'DEFEAT',
+  };
+
+  function clamp(val, min, max) {
+    return Math.max(min, Math.min(max, val));
+  }
+
+  function formatCountdown(seconds) {
+    const safe = Math.max(0, Math.ceil(seconds));
+    const mins = Math.floor(safe / 60);
+    const secs = safe % 60;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+
+  function formatNightClock(remainingSeconds) {
+    const total = CONFIG.TOTAL_TIME_SECONDS;
+    const progress = clamp(1 - remainingSeconds / total, 0, 1);
+    const totalNightMinutes = (CONFIG.END_NIGHT_HOUR - CONFIG.START_NIGHT_HOUR) * 60; // 240 min
+    const elapsedNightMinutes = Math.floor(progress * totalNightMinutes);
+
+    if (elapsedNightMinutes >= totalNightMinutes) {
+      return 'Kūčių vidurnaktis 00:00';
+    }
+
+    const hour = CONFIG.START_NIGHT_HOUR + Math.floor(elapsedNightMinutes / 60);
+    const minute = elapsedNightMinutes % 60;
+    return `Gruodžio 23 d. ${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
+  }
+
+  function roundedRectPath(ctx, x, y, w, h, r) {
+    const radius = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.arcTo(x + w, y, x + w, y + h, radius);
+    ctx.arcTo(x + w, y + h, x, y + h, radius);
+    ctx.arcTo(x, y + h, x, y, radius);
+    ctx.arcTo(x, y, x + w, y, radius);
+    ctx.closePath();
+  }
+
+  /**
+   * Sukuria vektorinę žiemos nakties iliustraciją istorijos kortelei pagal šukės temą.
+   */
+  function buildStoryIllustrationSvg(type) {
+    switch (type) {
+      case 'workshop_tracks':
+        return `
+          <svg viewBox="0 0 540 150" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="sky1" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#0b1a2d"/>
+                <stop offset="100%" stop-color="#19334d"/>
+              </linearGradient>
+              <radialGradient id="glow1" cx="72%" cy="32%" r="36%">
+                <stop offset="0%" stop-color="#f0c259" stop-opacity="0.48"/>
+                <stop offset="100%" stop-color="#f0c259" stop-opacity="0"/>
+              </radialGradient>
+            </defs>
+            <rect width="540" height="150" fill="url(#sky1)"/>
+            <rect width="540" height="150" fill="url(#glow1)"/>
+            <path d="M0 108 Q140 94 270 108 T540 104 L540 150 L0 150 Z" fill="#dbe9f7"/>
+            <path d="M0 120 Q180 112 360 124 T540 118 L540 150 L0 150 Z" fill="#c3d9ee"/>
+            <!-- Workshop silhouette -->
+            <rect x="44" y="64" width="110" height="48" rx="3" fill="#442d22"/>
+            <polygon points="34,68 99,32 164,68" fill="#6b302b"/>
+            <polygon points="34,68 99,32 164,68" fill="none" stroke="#e8f3ff" stroke-width="4" stroke-linejoin="round"/>
+            <rect x="64" y="76" width="22" height="20" rx="2" fill="#f4cb66"/>
+            <rect x="110" y="76" width="22" height="20" rx="2" fill="#f4cb66"/>
+            <!-- Extinguished star spire -->
+            <line x1="99" y1="32" x2="99" y2="14" stroke="#9bb7d1" stroke-width="2"/>
+            <circle cx="99" cy="14" r="4" fill="#6d8299"/>
+            <!-- Green Grinch tracks in snow -->
+            <ellipse cx="198" cy="124" rx="10" ry="4" fill="#2e6b4f" transform="rotate(-8 198 124)"/>
+            <ellipse cx="236" cy="117" rx="10" ry="4" fill="#2e6b4f" transform="rotate(6 236 117)"/>
+            <ellipse cx="276" cy="124" rx="10" ry="4" fill="#2e6b4f" transform="rotate(-6 276 124)"/>
+            <ellipse cx="318" cy="116" rx="10" ry="4" fill="#2e6b4f" transform="rotate(4 318 116)"/>
+            <!-- Glowing star shard + old letter scrap -->
+            <polygon points="392,72 400,88 418,90 404,101 408,118 392,109 376,118 380,101 366,90 384,88" fill="#f6d172"/>
+            <rect x="430" y="106" width="38" height="24" rx="2" fill="#f2e2be" transform="rotate(9 430 106)"/>
+            <line x1="436" y1="114" x2="460" y2="117" stroke="#8a6c45" stroke-width="2"/>
+            <line x1="435" y1="121" x2="455" y2="123" stroke="#8a6c45" stroke-width="2"/>
+            <circle cx="240" cy="26" r="1.5" fill="#fff"/>
+            <circle cx="330" cy="36" r="1.8" fill="#fff"/>
+            <circle cx="485" cy="28" r="1.6" fill="#fff"/>
+          </svg>
+        `;
+      case 'frozen_lake':
+        return `
+          <svg viewBox="0 0 540 150" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="sky2" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#071525"/>
+                <stop offset="100%" stop-color="#153754"/>
+              </linearGradient>
+              <linearGradient id="ice2" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#2c678e"/>
+                <stop offset="50%" stop-color="#4e94bd"/>
+                <stop offset="100%" stop-color="#1e4969"/>
+              </linearGradient>
+            </defs>
+            <rect width="540" height="150" fill="url(#sky2)"/>
+            <!-- Distant mountains -->
+            <polygon points="0,92 85,42 175,92" fill="#132b42"/>
+            <polygon points="130,92 250,34 365,92" fill="#1a3957"/>
+            <polygon points="315,92 430,44 540,92" fill="#132b42"/>
+            <!-- Sleigh silhouette in memory sky -->
+            <path d="M120 34 Q146 28 172 34" stroke="#8cd6f7" stroke-width="2" fill="none" stroke-dasharray="4 4" opacity="0.65"/>
+            <circle cx="178" cy="34" r="3" fill="#f0c259" opacity="0.8"/>
+            <!-- Ice sheet -->
+            <rect x="0" y="90" width="540" height="60" fill="url(#ice2)"/>
+            <polyline points="80,92 140,118 210,110 270,145" fill="none" stroke="#b9ebff" stroke-width="1.6" opacity="0.65"/>
+            <polyline points="355,92 310,122 390,136" fill="none" stroke="#b9ebff" stroke-width="1.4" opacity="0.55"/>
+            <!-- Shard glowing over ice reflection -->
+            <ellipse cx="270" cy="122" rx="46" ry="12" fill="#f0c259" opacity="0.22"/>
+            <polygon points="270,74 278,94 298,98 282,110 286,128 270,118 254,128 258,110 242,98 262,94" fill="#f8d880"/>
+            <circle cx="445" cy="24" r="14" fill="#e7f4ff" opacity="0.85"/>
+          </svg>
+        `;
+      case 'pine_carving':
+        return `
+          <svg viewBox="0 0 540 150" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="sky3" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#091920"/>
+                <stop offset="100%" stop-color="#17383f"/>
+              </linearGradient>
+            </defs>
+            <rect width="540" height="150" fill="url(#sky3)"/>
+            <!-- Aurora ribbon -->
+            <path d="M0 36 Q130 10 265 38 T540 24" fill="none" stroke="#4bc493" stroke-width="16" opacity="0.18"/>
+            <path d="M0 44 Q150 22 290 46 T540 34" fill="none" stroke="#7fd4f5" stroke-width="8" opacity="0.16"/>
+            <!-- Background pines -->
+            <polygon points="40,122 72,46 104,122" fill="#143238"/>
+            <polygon points="96,126 132,38 168,126" fill="#1a4046"/>
+            <polygon points="390,124 428,40 466,124" fill="#1a4046"/>
+            <polygon points="452,124 490,48 528,124" fill="#143238"/>
+            <!-- Snow floor -->
+            <rect x="0" y="116" width="540" height="34" fill="#d3e5f5"/>
+            <!-- Ancient carved spruce trunk in center -->
+            <rect x="228" y="34" width="84" height="96" rx="8" fill="#463226"/>
+            <path d="M242 56 L296 56 M244 72 L292 72 M248 88 L288 88" stroke="#c8a87e" stroke-width="2" opacity="0.8"/>
+            <text x="270" y="111" text-anchor="middle" fill="#f0c259" font-size="11" font-family="monospace">1976</text>
+            <polygon points="200,48 270,8 340,48" fill="#23544e"/>
+            <!-- Shard glowing at roots -->
+            <polygon points="346,96 352,110 366,112 356,121 359,135 346,128 333,135 336,121 326,112 340,110" fill="#f6d172"/>
+          </svg>
+        `;
+      case 'cave_musicbox':
+      default:
+        return `
+          <svg viewBox="0 0 540 150" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="cave4" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#0d131a"/>
+                <stop offset="100%" stop-color="#1c2733"/>
+              </linearGradient>
+              <radialGradient id="caveGlow" cx="50%" cy="62%" r="42%">
+                <stop offset="0%" stop-color="#f0c259" stop-opacity="0.34"/>
+                <stop offset="55%" stop-color="#4fb382" stop-opacity="0.16"/>
+                <stop offset="100%" stop-color="#0d131a" stop-opacity="0"/>
+              </radialGradient>
+            </defs>
+            <rect width="540" height="150" fill="url(#cave4)"/>
+            <rect width="540" height="150" fill="url(#caveGlow)"/>
+            <!-- Stalactites & rock arch -->
+            <polygon points="0,0 130,0 85,55 42,28 0,68" fill="#101720"/>
+            <polygon points="540,0 400,0 455,58 498,32 540,72" fill="#101720"/>
+            <rect x="0" y="114" width="540" height="36" fill="#24303d"/>
+            <!-- Music box -->
+            <rect x="208" y="88" width="96" height="36" rx="4" fill="#6b4b31" stroke="#c99c58" stroke-width="2"/>
+            <path d="M208 88 L224 62 L320 62 L304 88 Z" fill="#523824" stroke="#c99c58" stroke-width="1.5"/>
+            <circle cx="256" cy="106" r="6" fill="#f0c259"/>
+            <!-- Star shard resting beside music box -->
+            <polygon points="348,68 356,88 376,91 361,104 365,124 348,113 331,124 335,104 320,91 340,88" fill="#fae094"/>
+            <!-- Faint musical notes -->
+            <text x="275" y="48" fill="#8be0b6" font-size="16" opacity="0.75">♪</text>
+            <text x="304" y="36" fill="#f6d172" font-size="14" opacity="0.7">♫</text>
+          </svg>
+        `;
+    }
+  }
+
+  class ExpeditionGame {
+    constructor() {
+      this.canvas = document.getElementById('game-canvas');
+      this.ctx = this.canvas.getContext('2d');
+      this.audio = new StolenStar.AudioManager();
+      this.sabotageManager = new StolenStar.SabotageManager();
+
+      // DOM elementų nuorodos
+      this.ui = {
+        timer: document.getElementById('hud-timer'),
+        nightTime: document.getElementById('hud-night-time'),
+        nightProgressFill: document.getElementById('night-progress-fill'),
+        zoneName: document.getElementById('hud-zone-name'),
+        shards: document.getElementById('hud-shards'),
+        lives: document.getElementById('hud-lives'),
+        checkpointLabel: document.getElementById('hud-checkpoint-label'),
+        speedLabel: document.getElementById('hud-speed-label'),
+        stageToast: document.getElementById('stage-toast'),
+        sabotageCount: document.getElementById('sabotage-count'),
+        sabotageList: document.getElementById('sabotage-list'),
+        cluesCount: document.getElementById('clues-count'),
+        cluesList: document.getElementById('clues-list'),
+
+        // Modals
+        modalStart: document.getElementById('modal-start'),
+        modalStory: document.getElementById('modal-story'),
+        modalVictory: document.getElementById('modal-victory'),
+        modalDefeat: document.getElementById('modal-defeat'),
+
+        // Story card elements
+        storyBadge: document.getElementById('story-badge'),
+        storyTitle: document.getElementById('story-title'),
+        storyPausePill: document.getElementById('story-pause-pill'),
+        storyIllustration: document.getElementById('story-illustration'),
+        storyTextBox: document.getElementById('story-text-box'),
+        storyText: document.getElementById('story-text'),
+        typewriterCursor: document.getElementById('typewriter-cursor'),
+        btnStoryTypeSound: document.getElementById('btn-story-type-sound'),
+        btnStorySkip: document.getElementById('btn-story-skip'),
+        btnStoryContinue: document.getElementById('btn-story-continue'),
+
+        // End screens
+        victoryStats: document.getElementById('victory-stats'),
+        defeatStats: document.getElementById('defeat-stats'),
+
+        // Buttons
+        btnStart: document.getElementById('btn-start-game'),
+        btnVictoryRestart: document.getElementById('btn-victory-restart'),
+        btnDefeatRestart: document.getElementById('btn-defeat-restart'),
+        btnHudRestart: document.getElementById('btn-hud-restart'),
+        btnToggleSfx: document.getElementById('btn-toggle-sfx'),
+        btnTestDamage: document.getElementById('btn-test-damage'),
+        btnTestTimeout: document.getElementById('btn-test-timeout'),
+      };
+
+      // Įvesties būsena
+      this.keys = new Set();
+
+      // Pasaulio ir veikėjo būsena
+      this.state = GAME_STATE.START;
+      this.elapsedVisualTime = 0;
+      this.lastFrameTimestamp = 0;
+      this.toastTimeoutId = null;
+      this.screenShakeTime = 0;
+
+      // Typewriter būsena
+      this.typewriter = {
+        fullText: '',
+        visibleChars: 0,
+        timerId: null,
+        activeShard: null,
+        isReplayReview: false,
+      };
+
+      // Sniego dalelės atmosferai
+      this.snowflakes = Array.from({ length: 78 }, () => ({
+        x: Math.random() * this.canvas.width,
+        y: Math.random() * this.canvas.height,
+        r: 1.1 + Math.random() * 2.2,
+        speedY: 18 + Math.random() * 30,
+        driftX: -12 + Math.random() * 24,
+        alpha: 0.25 + Math.random() * 0.5,
+      }));
+
+      // Grinčo žalių pėdsakų koordinatės nuo dirbtuvių į šiaurę
+      this.grinchTracks = this.buildGrinchTrackPoints();
+
+      this.initGameState();
+      this.bindEvents();
+      this.sabotageManager.initAll(this.getSabotageContext());
+      this.renderSidebarSabotages();
+      this.renderSidebarClues();
+      this.updateHud();
+
+      requestAnimationFrame((ts) => this.loop(ts));
+    }
+
+    buildGrinchTrackPoints() {
+      const route = [
+        [270, 1055], [320, 1075], [375, 1105], [435, 1110], [495, 1118],
+        [555, 1118], [625, 1108], [700, 1098], [780, 1092], [860, 1085],
+        [940, 1088], [1030, 1096], [1120, 1104], [1220, 1116], [1330, 1112],
+        [455, 980], [440, 880], [425, 780], [415, 680], [455, 600],
+        [545, 550], [645, 525], [750, 522], [860, 524], [1010, 525],
+        [1130, 525], [1255, 525], [1380, 525], [1500, 525], [1620, 490],
+        [1730, 435], [1825, 365], [1915, 315],
+      ];
+      return route.map(([x, y], index) => ({
+        x,
+        y,
+        offset: index % 2 === 0 ? -5 : 5,
+      }));
+    }
+
+    initGameState() {
+      this.remainingTime = CONFIG.TOTAL_TIME_SECONDS;
+      this.lives = CONFIG.MAX_LIVES;
+      this.invulnerableTimer = 0;
+      this.currentSpeedMultiplier = 1.0;
+
+      this.player = {
+        x: CONFIG.PLAYER_START.x,
+        y: CONFIG.PLAYER_START.y,
+        radius: CONFIG.PLAYER_RADIUS,
+        vx: 0,
+        vy: 0,
+        facingX: 1,
+        facingY: 0,
+        walkCycle: 0,
+      };
+
+      this.camera = {
+        x: 0,
+        y: 0,
+      };
+
+      // Kontroliniai taškai su pradine būsena
+      this.checkpoints = CONFIG.CHECKPOINTS.map((cp) => ({
+        ...cp,
+        activated: Boolean(cp.isInitial),
+        savedRemainingTime: cp.isInitial ? CONFIG.TOTAL_TIME_SECONDS : null,
+      }));
+      this.activeCheckpoint = this.checkpoints[0];
+
+      // Šukės – pilnas 12 šukių rinkinys, žemėlapyje aktyvuotos tik enabledInMvp
+      this.shards = CONFIG.SHARDS.map((shard) => ({
+        ...shard,
+        collected: false,
+      }));
+      this.collectedClues = [];
+      this.currentZone = this.findZoneAt(this.player.x, this.player.y);
+
+      this.updateCamera(1);
+    }
+
+    getActiveMvpShards() {
+      return this.shards.filter((s) => s.enabledInMvp);
+    }
+
+    getCollectedShardsCount() {
+      return this.shards.filter((s) => s.collected).length;
+    }
+
+    getSabotageContext() {
+      return {
+        game: this,
+        config: CONFIG,
+        player: this.player,
+        camera: this.camera,
+        remainingTime: this.remainingTime,
+        lives: this.lives,
+        currentZone: this.currentZone,
+        damagePlayer: (amount = 1, source = 'Grinčo trukdis') => this.damagePlayer(amount, source),
+        showToast: (msg, tone) => this.showToast(msg, tone),
+      };
+    }
+
+    bindEvents() {
+      window.addEventListener('keydown', (e) => {
+        const key = e.key.toLowerCase();
+        if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) {
+          if (this.state === GAME_STATE.PLAYING) {
+            e.preventDefault();
+          }
+          this.keys.add(key);
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        this.keys.delete(e.key.toLowerCase());
+      });
+
+      window.addEventListener('blur', () => {
+        this.keys.clear();
+      });
+
+      // Pradžia ir restart
+      this.ui.btnStart.addEventListener('click', () => {
+        this.audio.ensureContext();
+        this.startExpedition();
+      });
+
+      this.ui.btnVictoryRestart.addEventListener('click', () => this.restartGame());
+      this.ui.btnDefeatRestart.addEventListener('click', () => this.restartGame());
+      this.ui.btnHudRestart.addEventListener('click', () => this.restartGame());
+
+      // Garso jungiklis HUD juostoje
+      this.ui.btnToggleSfx.addEventListener('click', () => {
+        const enabled = this.audio.toggleSfx();
+        this.ui.btnToggleSfx.textContent = enabled ? '🔊' : '🔇';
+        this.ui.btnToggleSfx.setAttribute('aria-pressed', String(enabled));
+      });
+
+      // Istorijos kortelės valdikliai
+      this.ui.storyTextBox.addEventListener('click', () => this.completeTypewriterImmediately());
+      this.ui.btnStorySkip.addEventListener('click', () => this.completeTypewriterImmediately());
+      this.ui.btnStoryContinue.addEventListener('click', () => this.closeStoryCard());
+
+      this.ui.btnStoryTypeSound.addEventListener('click', () => {
+        const enabled = this.audio.toggleTypewriterSound();
+        this.ui.btnStoryTypeSound.textContent = enabled
+          ? '🔈 Teksto garselis: Įjungtas'
+          : '🔇 Teksto garselis: Išjungtas';
+        this.ui.btnStoryTypeSound.setAttribute('aria-pressed', String(enabled));
+      });
+
+      // MVP testavimo mygtukai (gyvybių/checkpoint ir pralaimėjimo patikrai be Grinčo trukdžių)
+      this.ui.btnTestDamage.addEventListener('click', () => {
+        if (this.state !== GAME_STATE.PLAYING) {
+          this.showToast('Pirmiausia pradėk ekspediciją.', 'default');
+          return;
+        }
+        this.damagePlayer(1, 'MVP testinė žala');
+      });
+
+      this.ui.btnTestTimeout.addEventListener('click', () => {
+        if (this.state !== GAME_STATE.PLAYING) {
+          this.showToast('Pirmiausia pradėk ekspediciją.', 'default');
+          return;
+        }
+        this.remainingTime = 5;
+        this.updateHud();
+        this.showToast('Testas: liko 5 sekundės iki Kūčių vidurnakčio!', 'warning');
+      });
+    }
+
+    startExpedition() {
+      this.state = GAME_STATE.PLAYING;
+      this.keys.clear();
+      this.hideAllModals();
+      this.showToast('Ekspedicija prasidėjo! Sek žalius pėdsakus ir ieškok šukių.', 'gold');
+      this.updateHud();
+    }
+
+    restartGame() {
+      this.stopTypewriter();
+      this.keys.clear();
+      this.initGameState();
+      this.sabotageManager.resetAll(this.getSabotageContext());
+      this.renderSidebarSabotages();
+      this.renderSidebarClues();
+      this.hideAllModals();
+      this.state = GAME_STATE.PLAYING;
+      this.updateHud();
+      this.showToast('Ekspedicija paleista iš naujo. Laikas atstatytas į 60:00.', 'gold');
+    }
+
+    hideAllModals() {
+      this.ui.modalStart.classList.remove('active');
+      this.ui.modalStory.classList.remove('active');
+      this.ui.modalVictory.classList.remove('active');
+      this.ui.modalDefeat.classList.remove('active');
+    }
+
+    showToast(message, tone = 'default') {
+      if (this.toastTimeoutId) {
+        clearTimeout(this.toastTimeoutId);
+      }
+      this.ui.stageToast.textContent = message;
+      this.ui.stageToast.className = 'stage-toast visible';
+      if (tone === 'warning') this.ui.stageToast.classList.add('is-warning');
+      if (tone === 'gold') this.ui.stageToast.classList.add('is-gold');
+
+      this.toastTimeoutId = setTimeout(() => {
+        this.ui.stageToast.classList.remove('visible');
+      }, 3200);
+    }
+
+    /* ======================================================================
+       GYVYBĖS (3 SNAIGĖS), CHECKPOINT IR LAIKO ATSUKIMAS
+       ====================================================================== */
+
+    damagePlayer(amount = 1, sourceLabel = 'Pavojus') {
+      if (this.state !== GAME_STATE.PLAYING) return false;
+      if (this.invulnerableTimer > 0) return false;
+
+      this.lives = Math.max(0, this.lives - amount);
+      this.screenShakeTime = 0.25;
+
+      if (this.lives > 0) {
+        this.invulnerableTimer = CONFIG.INVULNERABILITY_SECONDS;
+        this.audio.playDamage();
+        this.showToast(
+          `${sourceLabel}: prarasta snaigė! Liko ${this.lives}/${CONFIG.MAX_LIVES}.`,
+          'warning'
+        );
+      } else {
+        this.respawnAtCheckpoint();
+      }
+
+      this.updateHud();
+      return true;
+    }
+
+    respawnAtCheckpoint() {
+      const cp = this.activeCheckpoint || this.checkpoints[0];
+      this.player.x = cp.x;
+      this.player.y = cp.y;
+      this.player.vx = 0;
+      this.player.vy = 0;
+      this.lives = CONFIG.MAX_LIVES;
+      this.invulnerableTimer = CONFIG.INVULNERABILITY_SECONDS;
+
+      // Grąžiname laikmatį į tikslią reikšmę, buvusią aktyvavus šį checkpoint
+      if (typeof cp.savedRemainingTime === 'number') {
+        this.remainingTime = cp.savedRemainingTime;
+      }
+
+      this.currentZone = this.findZoneAt(this.player.x, this.player.y);
+      this.sabotageManager.resetAll(this.getSabotageContext());
+      this.audio.playRespawn();
+      this.showToast(
+        `Prarastos visos 3 snaigės! Grįžta į „${cp.name}“ — laikas atsuktas į ${formatCountdown(this.remainingTime)}.`,
+        'warning'
+      );
+    }
+
+    checkCheckpoints() {
+      for (const cp of this.checkpoints) {
+        const dx = this.player.x - cp.x;
+        const dy = this.player.y - cp.y;
+        const dist = Math.hypot(dx, dy);
+
+        if (dist <= CONFIG.CHECKPOINT_RADIUS) {
+          if (!cp.activated || this.activeCheckpoint.id !== cp.id) {
+            const isFirstActivation = !cp.activated;
+            cp.activated = true;
+            if (isFirstActivation || cp.savedRemainingTime === null) {
+              cp.savedRemainingTime = this.remainingTime;
+            }
+            this.activeCheckpoint = cp;
+            this.audio.playCheckpoint();
+            this.showToast(
+              `Kontrolinis taškas „${cp.name}“ išsaugotas (${formatCountdown(cp.savedRemainingTime)}).`,
+              'gold'
+            );
+            this.updateHud();
+          }
+        }
+      }
+    }
+
+    /* ======================================================================
+       ŠUKĖS IR ISTORIJOS KORTELĖ SU TYPEWRITER EFEKTU
+       ====================================================================== */
+
+    checkShardCollection() {
+      for (const shard of this.shards) {
+        if (!shard.enabledInMvp || shard.collected) continue;
+        const dist = Math.hypot(this.player.x - shard.x, this.player.y - shard.y);
+        if (dist <= CONFIG.SHARD_COLLECT_RADIUS) {
+          shard.collected = true;
+          this.collectedClues.push(shard);
+          this.audio.playShardPickup();
+          this.renderSidebarClues();
+          this.openStoryCard(shard, false);
+          this.updateHud();
+          break;
+        }
+      }
+    }
+
+    openStoryCard(shard, isReplayReview = false) {
+      this.stopTypewriter();
+      this.keys.clear();
+
+      this.state = GAME_STATE.STORY_CARD;
+      this.typewriter.activeShard = shard;
+      this.typewriter.fullText = shard.storyText;
+      this.typewriter.visibleChars = 0;
+      this.typewriter.isReplayReview = isReplayReview;
+
+      this.ui.storyBadge.textContent = `Šukė #${shard.id} • ${shard.zoneName}`;
+      this.ui.storyTitle.textContent = shard.title;
+      this.ui.storyPausePill.textContent = '⏸ Laikmatis pristabdytas';
+      this.ui.storyIllustration.innerHTML = buildStoryIllustrationSvg(shard.illustrationType);
+      this.ui.storyText.textContent = '';
+      this.ui.typewriterCursor.classList.remove('hidden');
+      this.ui.btnStorySkip.style.visibility = 'visible';
+      this.ui.btnStoryContinue.textContent = isReplayReview ? 'Grįžti į žemėlapį' : 'Tęsti kelionę';
+
+      this.ui.modalStory.classList.add('active');
+      this.updateHud();
+
+      this.typewriter.timerId = setInterval(() => {
+        this.typewriter.visibleChars += 1;
+        const nextChar = this.typewriter.fullText[this.typewriter.visibleChars - 1];
+        this.ui.storyText.textContent = this.typewriter.fullText.slice(0, this.typewriter.visibleChars);
+
+        if (nextChar && nextChar !== ' ' && this.typewriter.visibleChars % 2 === 1) {
+          this.audio.playTypeTick();
+        }
+
+        if (this.typewriter.visibleChars >= this.typewriter.fullText.length) {
+          this.completeTypewriterImmediately();
+        }
+      }, CONFIG.TYPEWRITER_CHAR_MS);
+    }
+
+    completeTypewriterImmediately() {
+      this.stopTypewriter();
+      this.typewriter.visibleChars = this.typewriter.fullText.length;
+      this.ui.storyText.textContent = this.typewriter.fullText;
+      this.ui.typewriterCursor.classList.add('hidden');
+      this.ui.btnStorySkip.style.visibility = 'hidden';
+    }
+
+    stopTypewriter() {
+      if (this.typewriter.timerId) {
+        clearInterval(this.typewriter.timerId);
+        this.typewriter.timerId = null;
+      }
+    }
+
+    closeStoryCard() {
+      this.stopTypewriter();
+      this.ui.modalStory.classList.remove('active');
+
+      // Patikriname pergalės sąlygą (visos aktyvios MVP šukės surinktos)
+      const activeShards = this.getActiveMvpShards();
+      const collectedActiveCount = activeShards.filter((s) => s.collected).length;
+
+      if (!this.typewriter.isReplayReview && collectedActiveCount >= activeShards.length) {
+        this.triggerVictory();
+        return;
+      }
+
+      this.state = GAME_STATE.PLAYING;
+      this.updateHud();
+    }
+
+    triggerVictory() {
+      this.state = GAME_STATE.VICTORY;
+      this.keys.clear();
+      this.audio.playVictory();
+
+      const elapsed = CONFIG.TOTAL_TIME_SECONDS - this.remainingTime;
+      const activeCount = this.getActiveMvpShards().length;
+      const litCheckpoints = this.checkpoints.filter((c) => c.activated).length;
+
+      this.ui.victoryStats.innerHTML = `
+        <div class="end-stat-box">
+          <span class="end-stat-label">Surinktos šukės</span>
+          <span class="end-stat-value">${activeCount}/${CONFIG.TOTAL_SHARDS_COUNT} (MVP)</span>
+        </div>
+        <div class="end-stat-box">
+          <span class="end-stat-label">Liko laiko</span>
+          <span class="end-stat-value">${formatCountdown(this.remainingTime)}</span>
+        </div>
+        <div class="end-stat-box">
+          <span class="end-stat-label">Užtrukta / Žiburiai</span>
+          <span class="end-stat-value">${formatCountdown(elapsed)} • ${litCheckpoints}/${this.checkpoints.length}</span>
+        </div>
+      `;
+
+      this.ui.modalVictory.classList.add('active');
+      this.updateHud();
+    }
+
+    triggerDefeat() {
+      this.state = GAME_STATE.DEFEAT;
+      this.remainingTime = 0;
+      this.keys.clear();
+      this.audio.playDefeat();
+
+      const collected = this.getCollectedShardsCount();
+      const activeTotal = this.getActiveMvpShards().length;
+
+      this.ui.defeatStats.innerHTML = `
+        <div class="end-stat-box">
+          <span class="end-stat-label">Surinktos šukės</span>
+          <span class="end-stat-value">${collected}/${CONFIG.TOTAL_SHARDS_COUNT}</span>
+        </div>
+        <div class="end-stat-box">
+          <span class="end-stat-label">MVP tikslas</span>
+          <span class="end-stat-value">${collected}/${activeTotal}</span>
+        </div>
+        <div class="end-stat-box">
+          <span class="end-stat-label">Paskutinė zona</span>
+          <span class="end-stat-value">${this.currentZone.shortName}</span>
+        </div>
+      `;
+
+      this.ui.modalDefeat.classList.add('active');
+      this.updateHud();
+    }
+
+    /* ======================================================================
+       JUDĖJIMAS, KOLIZIJOS IR ATNAUJINIMAS
+       ====================================================================== */
+
+    findZoneAt(x, y) {
+      for (const zone of CONFIG.ZONES) {
+        const b = zone.bounds;
+        if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) {
+          return zone;
+        }
+      }
+      return CONFIG.ZONES[0];
+    }
+
+    update(dt) {
+      this.elapsedVisualTime += dt;
+      this.updateSnowfall(dt);
+
+      if (this.screenShakeTime > 0) {
+        this.screenShakeTime = Math.max(0, this.screenShakeTime - dt);
+      }
+
+      if (this.state !== GAME_STATE.PLAYING) {
+        return;
+      }
+
+      // Laikmačio mažėjimas
+      this.remainingTime -= dt;
+      if (this.remainingTime <= 0) {
+        this.triggerDefeat();
+        return;
+      }
+
+      // Apsaugos nuo žalos laikmatis
+      if (this.invulnerableTimer > 0) {
+        this.invulnerableTimer = Math.max(0, this.invulnerableTimer - dt);
+      }
+
+      const sabotageContext = this.getSabotageContext();
+      this.sabotageManager.update(dt, sabotageContext);
+      this.currentSpeedMultiplier = this.sabotageManager.computeSpeedMultiplier(sabotageContext);
+
+      // Judėjimo kryptis (WASD + rodyklės)
+      let dx = 0;
+      let dy = 0;
+      if (this.keys.has('w') || this.keys.has('arrowup')) dy -= 1;
+      if (this.keys.has('s') || this.keys.has('arrowdown')) dy += 1;
+      if (this.keys.has('a') || this.keys.has('arrowleft')) dx -= 1;
+      if (this.keys.has('d') || this.keys.has('arrowright')) dx += 1;
+
+      if (dx !== 0 || dy !== 0) {
+        const len = Math.hypot(dx, dy);
+        dx /= len;
+        dy /= len;
+        this.player.facingX = dx;
+        this.player.facingY = dy;
+        this.player.walkCycle += dt * 10 * this.currentSpeedMultiplier;
+      }
+
+      // effectiveSpeed = baseSpeed * speedMultiplier
+      const effectiveSpeed = CONFIG.PLAYER_BASE_SPEED * this.currentSpeedMultiplier;
+      this.player.vx = dx * effectiveSpeed;
+      this.player.vy = dy * effectiveSpeed;
+
+      this.player.x += this.player.vx * dt;
+      this.player.y += this.player.vy * dt;
+
+      this.resolveWorldAndObstacleCollisions();
+
+      // Atnaujiname dabartinę zoną
+      const nextZone = this.findZoneAt(this.player.x, this.player.y);
+      if (nextZone.id !== this.currentZone.id) {
+        this.currentZone = nextZone;
+        this.showToast(`Įžengei į zoną: ${nextZone.name}`, 'default');
+      }
+
+      this.checkCheckpoints();
+      this.checkShardCollection();
+      this.updateCamera(dt * 8);
+      this.updateHud();
+    }
+
+    resolveWorldAndObstacleCollisions() {
+      const p = this.player;
+      const pad = p.radius + 8;
+
+      p.x = clamp(p.x, pad, CONFIG.WORLD_WIDTH - pad);
+      p.y = clamp(p.y, pad, CONFIG.WORLD_HEIGHT - pad);
+
+      // Du iteracijų praėjimai sklandžiam slydimui ties kampais
+      for (let pass = 0; pass < 2; pass++) {
+        for (const obs of CONFIG.OBSTACLES) {
+          if (obs.shape === 'rect') {
+            const closestX = clamp(p.x, obs.x, obs.x + obs.w);
+            const closestY = clamp(p.y, obs.y, obs.y + obs.h);
+            const diffX = p.x - closestX;
+            const diffY = p.y - closestY;
+            const distSq = diffX * diffX + diffY * diffY;
+
+            if (distSq < p.radius * p.radius) {
+              const dist = Math.sqrt(distSq);
+              if (dist > 0.0001) {
+                const overlap = p.radius - dist;
+                p.x += (diffX / dist) * overlap;
+                p.y += (diffY / dist) * overlap;
+              } else {
+                // Atsarginis išstūmimas jei centras pateko tiksliai ant ribos
+                const leftPen = Math.abs(p.x - obs.x);
+                const rightPen = Math.abs(obs.x + obs.w - p.x);
+                const topPen = Math.abs(p.y - obs.y);
+                const bottomPen = Math.abs(obs.y + obs.h - p.y);
+                const minPen = Math.min(leftPen, rightPen, topPen, bottomPen);
+                if (minPen === leftPen) p.x = obs.x - p.radius;
+                else if (minPen === rightPen) p.x = obs.x + obs.w + p.radius;
+                else if (minPen === topPen) p.y = obs.y - p.radius;
+                else p.y = obs.y + obs.h + p.radius;
+              }
+            }
+          } else if (obs.shape === 'circle') {
+            const diffX = p.x - obs.x;
+            const diffY = p.y - obs.y;
+            const minDist = p.radius + obs.r;
+            const distSq = diffX * diffX + diffY * diffY;
+            if (distSq < minDist * minDist) {
+              const dist = Math.sqrt(distSq) || 0.0001;
+              const overlap = minDist - dist;
+              p.x += (diffX / dist) * overlap;
+              p.y += (diffY / dist) * overlap;
+            }
+          }
+        }
+      }
+    }
+
+    updateCamera(lerpFactor) {
+      const targetX = clamp(
+        this.player.x - this.canvas.width / 2,
+        0,
+        Math.max(0, CONFIG.WORLD_WIDTH - this.canvas.width)
+      );
+      const targetY = clamp(
+        this.player.y - this.canvas.height / 2,
+        0,
+        Math.max(0, CONFIG.WORLD_HEIGHT - this.canvas.height)
+      );
+
+      const t = clamp(lerpFactor, 0, 1);
+      this.camera.x += (targetX - this.camera.x) * t;
+      this.camera.y += (targetY - this.camera.y) * t;
+    }
+
+    updateSnowfall(dt) {
+      for (const flake of this.snowflakes) {
+        flake.y += flake.speedY * dt;
+        flake.x += (flake.driftX + Math.sin(this.elapsedVisualTime * 1.4 + flake.y * 0.02) * 10) * dt;
+        if (flake.y > this.canvas.height + 6) {
+          flake.y = -6;
+          flake.x = Math.random() * this.canvas.width;
+        }
+        if (flake.x < -6) flake.x = this.canvas.width + 6;
+        if (flake.x > this.canvas.width + 6) flake.x = -6;
+      }
+    }
+
+    /* ======================================================================
+       HUD IR ŠONINĖS JUOSTOS ATNAUJINIMAS
+       ====================================================================== */
+
+    updateHud() {
+      this.ui.timer.textContent = formatCountdown(this.remainingTime);
+      this.ui.timer.classList.toggle('is-urgent', this.remainingTime <= 300 && this.state === GAME_STATE.PLAYING);
+      this.ui.timer.classList.toggle('is-paused', this.state === GAME_STATE.STORY_CARD);
+
+      const progressPct = clamp((1 - this.remainingTime / CONFIG.TOTAL_TIME_SECONDS) * 100, 0, 100);
+      this.ui.nightProgressFill.style.width = `${progressPct.toFixed(2)}%`;
+      this.ui.nightTime.textContent = formatNightClock(this.remainingTime);
+
+      this.ui.zoneName.textContent = this.currentZone.name;
+      this.ui.shards.textContent = `${this.getCollectedShardsCount()}/${CONFIG.TOTAL_SHARDS_COUNT}`;
+
+      // 3 snaigių atvaizdavimas
+      const lifeIcons = this.ui.lives.querySelectorAll('.snowflake-life');
+      lifeIcons.forEach((icon, index) => {
+        const isAlive = index < this.lives;
+        icon.classList.toggle('active', isAlive);
+        icon.classList.toggle('lost', !isAlive);
+      });
+      this.ui.lives.setAttribute('aria-label', `${this.lives} iš ${CONFIG.MAX_LIVES} snaigių`);
+
+      const cp = this.activeCheckpoint;
+      const cpTime = cp && typeof cp.savedRemainingTime === 'number'
+        ? formatCountdown(cp.savedRemainingTime)
+        : '60:00';
+      this.ui.checkpointLabel.textContent = `Kontrolinis taškas: ${cp.name} (${cpTime})`;
+      this.ui.speedLabel.textContent = `Greitis: ${Math.round(this.currentSpeedMultiplier * 100)}%`;
+    }
+
+    renderSidebarSabotages() {
+      const active = this.sabotageManager.getActiveSabotages();
+      this.ui.sabotageCount.textContent = `${active.length}/${CONFIG.TOTAL_PLANNED_SABOTAGES}`;
+
+      if (active.length === 0) {
+        this.ui.sabotageList.innerHTML = `
+          <p class="empty-state">
+            MVP karkasas be Grinčo trukdžių. Pirmieji trukdžiai (1–21) bus registruojami modulyje <code>js/sabotage.js</code>.
+          </p>
+        `;
+        return;
+      }
+
+      this.ui.sabotageList.innerHTML = active
+        .map(
+          (item) => `
+          <article class="sabotage-item">
+            <div class="sabotage-item-title">
+              <span>${item.name}</span>
+              ${item.day ? `<span>Gr. ${item.day} d.</span>` : ''}
+            </div>
+            <p class="sabotage-item-desc">${item.shortDescription}</p>
+          </article>
+        `
+        )
+        .join('');
+    }
+
+    renderSidebarClues() {
+      this.ui.cluesCount.textContent = `${this.collectedClues.length}/${CONFIG.TOTAL_SHARDS_COUNT}`;
+
+      if (this.collectedClues.length === 0) {
+        this.ui.cluesList.innerHTML = `
+          <p class="empty-state">
+            Surink žvaigždės šukes žemėlapyje – čia kaupsis 50 metų senumo paslapties įkalčiai.
+          </p>
+        `;
+        return;
+      }
+
+      this.ui.cluesList.innerHTML = '';
+      for (const shard of this.collectedClues) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'clue-item';
+        btn.title = 'Spustelėk, kad dar kartą perskaitytum istorijos kortelę';
+        btn.innerHTML = `
+          <div class="clue-item-head">
+            <span class="clue-item-title">${shard.title}</span>
+            <span class="clue-item-id">#${shard.id}</span>
+          </div>
+          <p class="clue-item-summary">${shard.clueSummary}</p>
+        `;
+        btn.addEventListener('click', () => {
+          if (this.state === GAME_STATE.PLAYING) {
+            this.openStoryCard(shard, true);
+          }
+        });
+        this.ui.cluesList.appendChild(btn);
+      }
+    }
+
+    /* ======================================================================
+       2D CANVAS RENDERINIMAS
+       ====================================================================== */
+
+    render() {
+      const ctx = this.ctx;
+      const w = this.canvas.width;
+      const h = this.canvas.height;
+
+      ctx.clearRect(0, 0, w, h);
+
+      ctx.save();
+      // Lengvas ekrano drebėjimas praradus snaigę
+      let shakeX = 0;
+      let shakeY = 0;
+      if (this.screenShakeTime > 0) {
+        const mag = this.screenShakeTime * 18;
+        shakeX = (Math.random() - 0.5) * mag;
+        shakeY = (Math.random() - 0.5) * mag;
+      }
+      ctx.translate(-Math.round(this.camera.x) + shakeX, -Math.round(this.camera.y) + shakeY);
+
+      this.renderZones(ctx);
+      this.renderTerrainFeatures(ctx);
+      this.renderGrinchTracks(ctx);
+
+      const sabotageContext = this.getSabotageContext();
+      this.sabotageManager.renderUnderPlayer(ctx, sabotageContext);
+
+      this.renderCheckpoints(ctx);
+      this.renderShards(ctx);
+      this.renderObstacles(ctx);
+      this.renderZoneLabels(ctx);
+      this.renderCheckpointLabels(ctx);
+      this.renderPlayer(ctx);
+
+      this.sabotageManager.renderOverPlayer(ctx, sabotageContext);
+
+      ctx.restore();
+
+      // Ekrano erdvės efektai (snigimas, vinjetė, mini žemėlapis)
+      this.renderSnowfall(ctx);
+      this.renderVignette(ctx);
+      this.renderMinimap(ctx);
+    }
+
+    renderZones(ctx) {
+      for (const zone of CONFIG.ZONES) {
+        const { x, y, w, h } = zone.bounds;
+        ctx.fillStyle = zone.palette.ground;
+        ctx.fillRect(x, y, w, h);
+
+        // Švelnios sniego bangos paviršiuje
+        ctx.fillStyle = zone.palette.snowTint;
+        for (let sx = x + 60; sx < x + w - 40; sx += 180) {
+          for (let sy = y + 55; sy < y + h - 40; sy += 150) {
+            ctx.beginPath();
+            ctx.ellipse(sx + ((sy / 30) % 2) * 38, sy, 68, 26, 0.12, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+    }
+
+    renderZoneLabels(ctx) {
+      const camLeft = this.camera.x;
+      const camRight = this.camera.x + this.canvas.width;
+      const camTop = this.camera.y;
+      const camBottom = this.camera.y + this.canvas.height;
+
+      ctx.save();
+      ctx.font = '600 13px Cinzel, Georgia, serif';
+      ctx.textBaseline = 'middle';
+
+      for (const zone of CONFIG.ZONES) {
+        const b = zone.bounds;
+        const pos = zone.labelPos || { x: b.x + 28, y: b.y + 34, align: 'left' };
+        const text = zone.shortName.toUpperCase();
+        const textW = ctx.measureText(text).width;
+        const padX = 10;
+        const pillW = textW + padX * 2;
+        const pillH = 24;
+
+        let leftX = pos.align === 'center' ? pos.x - pillW / 2 : pos.x;
+        // Užtikriname, kad užrašas visada liktų savo zonos ribose
+        leftX = clamp(leftX, b.x + 14, b.x + b.w - pillW - 14);
+        const topY = clamp(pos.y - pillH / 2, b.y + 10, b.y + b.h - pillH - 10);
+
+        // Rodome tik tada, kai bent didžioji dalis arba visas užrašas patenka į matomą langą,
+        // kad kraštuose neliktų apkirptų fragmentų
+        if (
+          leftX < camLeft + 8 ||
+          leftX + pillW > camRight - 8 ||
+          topY < camTop + 8 ||
+          topY + pillH > camBottom - 44
+        ) {
+          continue;
+        }
+
+        roundedRectPath(ctx, leftX, topY, pillW, pillH, 6);
+        ctx.fillStyle = 'rgba(7, 15, 25, 0.62)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(182, 216, 245, 0.16)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = 'rgba(226, 240, 255, 0.72)';
+        ctx.fillText(text, leftX + padX, topY + pillH / 2 + 0.5);
+      }
+
+      ctx.restore();
+    }
+
+    renderTerrainFeatures(ctx) {
+      for (const feat of CONFIG.TERRAIN_FEATURES) {
+        if (feat.type === 'path') {
+          ctx.save();
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.strokeStyle = 'rgba(210, 230, 248, 0.14)';
+          ctx.lineWidth = 56;
+          ctx.beginPath();
+          feat.points.forEach(([px, py], i) => {
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          });
+          ctx.stroke();
+
+          ctx.strokeStyle = 'rgba(235, 245, 255, 0.16)';
+          ctx.lineWidth = 28;
+          ctx.stroke();
+          ctx.restore();
+        } else if (feat.type === 'ice_sheet') {
+          ctx.save();
+          roundedRectPath(ctx, feat.x, feat.y, feat.w, feat.h, feat.radius);
+          const grad = ctx.createLinearGradient(feat.x, feat.y, feat.x + feat.w, feat.y + feat.h);
+          grad.addColorStop(0, '#2a6285');
+          grad.addColorStop(0.5, '#3b7ea6');
+          grad.addColorStop(1, '#235272');
+          ctx.fillStyle = grad;
+          ctx.fill();
+
+          ctx.strokeStyle = 'rgba(185, 232, 255, 0.38)';
+          ctx.lineWidth = 4;
+          ctx.stroke();
+
+          // Dekoratyvūs ledo įtrūkimai
+          ctx.strokeStyle = 'rgba(220, 246, 255, 0.22)';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(feat.x + 120, feat.y + 85);
+          ctx.lineTo(feat.x + 260, feat.y + 165);
+          ctx.lineTo(feat.x + 390, feat.y + 140);
+          ctx.moveTo(feat.x + 580, feat.y + 65);
+          ctx.lineTo(feat.x + 670, feat.y + 210);
+          ctx.lineTo(feat.x + 810, feat.y + 245);
+          ctx.moveTo(feat.x + 220, feat.y + 420);
+          ctx.lineTo(feat.x + 410, feat.y + 345);
+          ctx.stroke();
+          ctx.restore();
+        } else if (feat.type === 'chasm') {
+          ctx.save();
+          const grad = ctx.createLinearGradient(feat.x, feat.y, feat.x, feat.y + feat.h);
+          grad.addColorStop(0, '#050a10');
+          grad.addColorStop(0.5, '#09131e');
+          grad.addColorStop(1, '#050a10');
+          ctx.fillStyle = grad;
+          ctx.fillRect(feat.x, feat.y, feat.w, feat.h);
+
+          // Bedugnės briaunos
+          ctx.strokeStyle = 'rgba(127, 212, 245, 0.22)';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(feat.x + 2, feat.y + 2, feat.w - 4, feat.h - 4);
+          ctx.restore();
+        } else if (feat.type === 'bridge') {
+          ctx.save();
+          const grad = ctx.createLinearGradient(feat.x, feat.y, feat.x, feat.y + feat.h);
+          grad.addColorStop(0, '#5a9bc0');
+          grad.addColorStop(0.5, '#78b9dc');
+          grad.addColorStop(1, '#4c89ad');
+          ctx.fillStyle = grad;
+          roundedRectPath(ctx, feat.x, feat.y, feat.w, feat.h, 8);
+          ctx.fill();
+
+          // Ledo blokų linijos ir turėklai
+          ctx.strokeStyle = 'rgba(230, 248, 255, 0.35)';
+          ctx.lineWidth = 2;
+          for (let bx = feat.x + 36; bx < feat.x + feat.w; bx += 42) {
+            ctx.beginPath();
+            ctx.moveTo(bx, feat.y + 6);
+            ctx.lineTo(bx + ((bx % 84 === 0) ? 4 : -4), feat.y + feat.h - 6);
+            ctx.stroke();
+          }
+
+          ctx.strokeStyle = '#bce9ff';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(feat.x, feat.y + 2);
+          ctx.lineTo(feat.x + feat.w, feat.y + 2);
+          ctx.moveTo(feat.x, feat.y + feat.h - 2);
+          ctx.lineTo(feat.x + feat.w, feat.y + feat.h - 2);
+          ctx.stroke();
+          ctx.restore();
+        } else if (feat.type === 'cave_floor') {
+          ctx.save();
+          roundedRectPath(ctx, feat.x, feat.y, feat.w, feat.h, feat.radius);
+          ctx.fillStyle = '#1f2833';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(104, 194, 142, 0.24)';
+          ctx.lineWidth = 3;
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+    }
+
+    renderGrinchTracks(ctx) {
+      ctx.save();
+      for (const pt of this.grinchTracks) {
+        ctx.fillStyle = 'rgba(46, 118, 79, 0.42)';
+        ctx.beginPath();
+        ctx.ellipse(pt.x, pt.y + pt.offset, 7, 3.5, 0.15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(18, 24, 22, 0.28)';
+        ctx.beginPath();
+        ctx.ellipse(pt.x + 1, pt.y + pt.offset, 4, 2, 0.15, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    renderCheckpoints(ctx) {
+      for (const cp of this.checkpoints) {
+        const isCurrent = this.activeCheckpoint && this.activeCheckpoint.id === cp.id;
+        const pulse = 0.5 + 0.5 * Math.sin(this.elapsedVisualTime * 3.4);
+
+        ctx.save();
+        // Kontrolinio taško šviesos aura
+        if (cp.activated) {
+          const glow = ctx.createRadialGradient(cp.x, cp.y, 4, cp.x, cp.y, 52 + pulse * 10);
+          glow.addColorStop(0, 'rgba(246, 209, 114, 0.42)');
+          glow.addColorStop(0.55, 'rgba(240, 168, 72, 0.16)');
+          glow.addColorStop(1, 'rgba(240, 168, 72, 0)');
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(cp.x, cp.y, 58, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Akmens pagrindas ir žiedas
+        ctx.beginPath();
+        ctx.arc(cp.x, cp.y, 20, 0, Math.PI * 2);
+        ctx.fillStyle = cp.activated ? 'rgba(240, 194, 89, 0.18)' : 'rgba(148, 178, 205, 0.12)';
+        ctx.fill();
+        ctx.lineWidth = isCurrent ? 2.5 : 1.5;
+        ctx.strokeStyle = cp.activated ? '#f6d172' : 'rgba(170, 200, 225, 0.45)';
+        ctx.stroke();
+
+        // Žibinto stulpelis
+        ctx.fillStyle = '#2d3d4f';
+        ctx.beginPath();
+        ctx.arc(cp.x, cp.y, 9, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Liepsna / šviesa
+        ctx.fillStyle = cp.activated ? '#ffdf85' : '#6c839c';
+        ctx.beginPath();
+        ctx.arc(cp.x, cp.y, cp.activated ? 5 + pulse * 1.3 : 3.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    renderCheckpointLabels(ctx) {
+      const camLeft = this.camera.x;
+      const camRight = this.camera.x + this.canvas.width;
+      const camTop = this.camera.y;
+      const camBottom = this.camera.y + this.canvas.height;
+
+      ctx.save();
+      ctx.font = '600 11px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      for (const cp of this.checkpoints) {
+        // Pavadinimą piešiame tik kai pats žibintas yra aiškiai matomoje srityje
+        if (
+          cp.x < camLeft + 24 ||
+          cp.x > camRight - 24 ||
+          cp.y < camTop + 10 ||
+          cp.y > camBottom - 62
+        ) {
+          continue;
+        }
+
+        const textW = ctx.measureText(cp.name).width;
+        const padX = 8;
+        const pillW = textW + padX * 2;
+        const pillH = 20;
+
+        // Neleidžiame užrašui būti apkirptam ties ekrano ar pasaulio kraštais
+        const minCenterX = Math.max(pillW / 2 + 12, camLeft + pillW / 2 + 12);
+        const maxCenterX = Math.min(CONFIG.WORLD_WIDTH - pillW / 2 - 12, camRight - pillW / 2 - 12);
+        const centerX = clamp(cp.x, minCenterX, maxCenterX);
+        const centerY = cp.y + 34;
+
+        roundedRectPath(ctx, centerX - pillW / 2, centerY - pillH / 2, pillW, pillH, 6);
+        ctx.fillStyle = 'rgba(9, 19, 31, 0.78)';
+        ctx.fill();
+        ctx.strokeStyle = cp.activated ? 'rgba(246, 209, 114, 0.4)' : 'rgba(182, 216, 245, 0.22)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        ctx.fillStyle = cp.activated ? '#fae7b3' : 'rgba(210, 228, 245, 0.85)';
+        ctx.fillText(cp.name, centerX, centerY + 0.5);
+      }
+
+      ctx.restore();
+    }
+
+    renderShards(ctx) {
+      for (const shard of this.shards) {
+        if (!shard.enabledInMvp || shard.collected) continue;
+
+        const bob = Math.sin(this.elapsedVisualTime * 3.2 + shard.id) * 4;
+        const rot = this.elapsedVisualTime * 0.9 + shard.id;
+        const pulse = 0.5 + 0.5 * Math.sin(this.elapsedVisualTime * 4 + shard.id);
+
+        ctx.save();
+        ctx.translate(shard.x, shard.y + bob);
+
+        // Auksinis švytėjimas
+        const glow = ctx.createRadialGradient(0, 0, 3, 0, 0, 38 + pulse * 8);
+        glow.addColorStop(0, 'rgba(255, 232, 148, 0.65)');
+        glow.addColorStop(0.5, 'rgba(240, 194, 89, 0.22)');
+        glow.addColorStop(1, 'rgba(240, 194, 89, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(0, 0, 44, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Keturkampė / aštuonkampė žvaigždės šukė
+        ctx.rotate(rot * 0.35);
+        ctx.fillStyle = '#fae094';
+        ctx.strokeStyle = '#fff7d6';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        const spikes = 5;
+        const outerR = 14;
+        const innerR = 6;
+        for (let i = 0; i < spikes * 2; i++) {
+          const r = i % 2 === 0 ? outerR : innerR;
+          const angle = (i * Math.PI) / spikes - Math.PI / 2;
+          const sx = Math.cos(angle) * r;
+          const sy = Math.sin(angle) * r;
+          if (i === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Skriejanti kibirkštėlė
+        const orbitAngle = this.elapsedVisualTime * 2.8 + shard.id;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(Math.cos(orbitAngle) * 20, Math.sin(orbitAngle) * 14, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      }
+    }
+
+    renderObstacles(ctx) {
+      for (const obs of CONFIG.OBSTACLES) {
+        ctx.save();
+        if (obs.kind === 'workshop') {
+          // Kalėdų Senelio dirbtuvės (top-down stogas su šiltu švytėjimu)
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+          roundedRectPath(ctx, obs.x + 8, obs.y + 10, obs.w, obs.h, 12);
+          ctx.fill();
+
+          ctx.fillStyle = '#6f2e2b';
+          roundedRectPath(ctx, obs.x, obs.y, obs.w, obs.h, 10);
+          ctx.fill();
+
+          // Snieguotas stogo kraštas
+          ctx.strokeStyle = '#e5f2ff';
+          ctx.lineWidth = 5;
+          ctx.stroke();
+
+          // Stogo kraigas
+          ctx.strokeStyle = '#a34a45';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(obs.x + 18, obs.y + obs.h / 2);
+          ctx.lineTo(obs.x + obs.w - 18, obs.y + obs.h / 2);
+          ctx.stroke();
+
+          // Šilti langų atspindžiai sniege po pastatu
+          ctx.fillStyle = 'rgba(246, 209, 114, 0.22)';
+          ctx.fillRect(obs.x + 48, obs.y + obs.h + 2, 52, 22);
+          ctx.fillRect(obs.x + obs.w - 102, obs.y + obs.h + 2, 52, 22);
+
+          ctx.font = '700 13px Cinzel, Georgia, serif';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#fff2d2';
+          ctx.fillText('KALĖDŲ SENELIO DIRBTUVĖS', obs.x + obs.w / 2, obs.y + obs.h / 2 + 5);
+        } else if (obs.kind === 'fence') {
+          ctx.fillStyle = '#5c4230';
+          roundedRectPath(ctx, obs.x, obs.y, obs.w, obs.h, 6);
+          ctx.fill();
+          ctx.strokeStyle = '#d7e8f8';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        } else if (obs.kind === 'water_hole') {
+          const grad = ctx.createRadialGradient(obs.x - 10, obs.y - 10, 6, obs.x, obs.y, obs.r);
+          grad.addColorStop(0, '#071a2b');
+          grad.addColorStop(0.75, '#0b2940');
+          grad.addColorStop(1, '#194766');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(obs.x, obs.y, obs.r, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.strokeStyle = 'rgba(182, 232, 255, 0.65)';
+          ctx.lineWidth = 3;
+          ctx.stroke();
+
+          // Vandens raibuliavimas
+          const ripple = 0.5 + 0.5 * Math.sin(this.elapsedVisualTime * 2 + obs.x);
+          ctx.strokeStyle = 'rgba(127, 212, 245, 0.25)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(obs.x, obs.y, obs.r * (0.45 + ripple * 0.14), 0, Math.PI * 2);
+          ctx.stroke();
+        } else if (obs.kind === 'pine') {
+          // Šešėlis
+          ctx.fillStyle = 'rgba(4, 10, 16, 0.38)';
+          ctx.beginPath();
+          ctx.arc(obs.x + 6, obs.y + 8, obs.r, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Kelių sluoksnių apsnigta eglė
+          ctx.fillStyle = '#184239';
+          ctx.beginPath();
+          ctx.arc(obs.x, obs.y, obs.r, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = '#22594b';
+          ctx.beginPath();
+          ctx.arc(obs.x - 2, obs.y - 2, obs.r * 0.72, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = '#d7ebfa';
+          ctx.beginPath();
+          ctx.arc(obs.x - 4, obs.y - 4, obs.r * 0.34, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (obs.kind === 'rock' || obs.kind === 'cave_pillar') {
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+          ctx.beginPath();
+          ctx.arc(obs.x + 5, obs.y + 7, obs.r, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = obs.kind === 'cave_pillar' ? '#2c3745' : '#4a5f75';
+          ctx.beginPath();
+          ctx.arc(obs.x, obs.y, obs.r, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = obs.kind === 'cave_pillar' ? '#3d4c5e' : '#bfd8ee';
+          ctx.beginPath();
+          ctx.arc(obs.x - obs.r * 0.22, obs.y - obs.r * 0.22, obs.r * 0.55, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (obs.kind === 'chasm_wall') {
+          // Tarpeklio kraštas pažymėtas tik subtiliu gyliu (pats tarpeklis jau nupieštas)
+          ctx.fillStyle = 'rgba(3, 8, 14, 0.45)';
+          ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
+        } else if (obs.kind === 'cave_wall' || obs.kind === 'rock_wall') {
+          ctx.fillStyle = obs.kind === 'cave_wall' ? '#111821' : '#314559';
+          roundedRectPath(ctx, obs.x, obs.y, obs.w, obs.h, 10);
+          ctx.fill();
+          ctx.strokeStyle = obs.kind === 'cave_wall' ? '#334659' : '#7ea2c2';
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+
+    renderPlayer(ctx) {
+      const p = this.player;
+      const isInvulnerable = this.invulnerableTimer > 0;
+      const blinkOff = isInvulnerable && Math.floor(this.elapsedVisualTime * 14) % 2 === 0;
+
+      ctx.save();
+      ctx.translate(p.x, p.y);
+
+      // Šilta žibinto šviesa aplink elfą
+      const lantern = ctx.createRadialGradient(0, 0, 6, 0, 0, 74);
+      lantern.addColorStop(0, 'rgba(246, 209, 114, 0.26)');
+      lantern.addColorStop(0.6, 'rgba(127, 212, 245, 0.08)');
+      lantern.addColorStop(1, 'rgba(127, 212, 245, 0)');
+      ctx.fillStyle = lantern;
+      ctx.beginPath();
+      ctx.arc(0, 0, 74, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (blinkOff) {
+        ctx.globalAlpha = 0.35;
+      }
+
+      const bob = (Math.abs(p.vx) > 2 || Math.abs(p.vy) > 2) ? Math.sin(p.walkCycle) * 1.8 : 0;
+
+      // Šešėlis po veikėju
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+      ctx.beginPath();
+      ctx.ellipse(0, 9, 13, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Elfo paltukas (raudonas žieminis)
+      ctx.fillStyle = '#c43b42';
+      ctx.beginPath();
+      ctx.arc(0, bob, p.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#f5f9ff';
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+
+      // Žalias elfo šalikas
+      ctx.fillStyle = '#2d8a62';
+      ctx.beginPath();
+      ctx.arc(0, bob - 1, p.radius * 0.74, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Elfo kepurėlė su baltu bumbulu, pakreipta prieš judėjimo kryptį
+      const angle = Math.atan2(p.facingY, p.facingX);
+      const hatTipX = -Math.cos(angle) * 13;
+      const hatTipY = -Math.sin(angle) * 13 + bob;
+      ctx.fillStyle = '#1f6f4d';
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(angle + 1.4) * 8, Math.sin(angle + 1.4) * 8 + bob);
+      ctx.lineTo(Math.cos(angle - 1.4) * 8, Math.sin(angle - 1.4) * 8 + bob);
+      ctx.lineTo(hatTipX, hatTipY);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(hatTipX, hatTipY, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Žibintas priekinėje rankoje
+      const handX = Math.cos(angle) * 12;
+      const handY = Math.sin(angle) * 12 + bob;
+      ctx.fillStyle = '#ffdf7e';
+      ctx.beginPath();
+      ctx.arc(handX, handY, 3.4, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Apsaugos žiedas po smūgio
+      if (isInvulnerable) {
+        ctx.strokeStyle = 'rgba(127, 212, 245, 0.85)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, bob, p.radius + 7, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    renderSnowfall(ctx) {
+      ctx.save();
+      for (const flake of this.snowflakes) {
+        ctx.fillStyle = `rgba(232, 245, 255, ${flake.alpha})`;
+        ctx.beginPath();
+        ctx.arc(flake.x, flake.y, flake.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    renderVignette(ctx) {
+      const w = this.canvas.width;
+      const h = this.canvas.height;
+      const grad = ctx.createRadialGradient(w / 2, h / 2, h * 0.35, w / 2, h / 2, w * 0.7);
+      grad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      grad.addColorStop(1, 'rgba(3, 8, 15, 0.45)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    renderMinimap(ctx) {
+      const mapW = 152;
+      const mapH = 100;
+      const padX = 14;
+      const padY = this.canvas.height - mapH - 46;
+      const scaleX = mapW / CONFIG.WORLD_WIDTH;
+      const scaleY = mapH / CONFIG.WORLD_HEIGHT;
+
+      ctx.save();
+      ctx.translate(padX, padY);
+
+      roundedRectPath(ctx, 0, 0, mapW, mapH, 8);
+      ctx.fillStyle = 'rgba(8, 17, 28, 0.84)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(182, 216, 245, 0.26)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+
+      // Zonos mini žemėlapyje
+      for (const zone of CONFIG.ZONES) {
+        const b = zone.bounds;
+        ctx.fillStyle = zone.palette.snowTint;
+        ctx.globalAlpha = 0.65;
+        ctx.fillRect(b.x * scaleX + 2, b.y * scaleY + 2, b.w * scaleX - 4, b.h * scaleY - 4);
+      }
+      ctx.globalAlpha = 1;
+
+      // Kontroliniai taškai
+      for (const cp of this.checkpoints) {
+        ctx.fillStyle = cp.activated ? '#7fd4f5' : 'rgba(180, 204, 224, 0.45)';
+        ctx.beginPath();
+        ctx.arc(cp.x * scaleX, cp.y * scaleY, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Dar nesurinktos aktyvios MVP šukės
+      for (const shard of this.shards) {
+        if (!shard.enabledInMvp || shard.collected) continue;
+        ctx.fillStyle = '#f6d172';
+        ctx.beginPath();
+        ctx.arc(shard.x * scaleX, shard.y * scaleY, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Veikėjo taškas
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#c43b42';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(this.player.x * scaleX, this.player.y * scaleY, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    loop(timestamp) {
+      if (!this.lastFrameTimestamp) {
+        this.lastFrameTimestamp = timestamp;
+      }
+      const rawDt = (timestamp - this.lastFrameTimestamp) / 1000;
+      this.lastFrameTimestamp = timestamp;
+      // Apribojame dt (pvz., grįžus iš kito naršyklės skirtuko)
+      const dt = Math.min(rawDt, 0.05);
+
+      this.update(dt);
+      this.render();
+
+      requestAnimationFrame((ts) => this.loop(ts));
+    }
+  }
+
+  // Paleidimas užsikrovus DOM
+  window.addEventListener('DOMContentLoaded', () => {
+    StolenStar.game = new ExpeditionGame();
+  });
+})(window);
