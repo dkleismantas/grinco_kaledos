@@ -5,11 +5,12 @@
  * (gruodžio 2–22 d.) nekeičiant pagrindinio judėjimo ar žaidimo ciklo kodo.
  *
  * MVP būsena:
- * - Įgyvendinti 1-asis („Klampios pusnys“), 2-asis („Varvekliai“) ir 3-iasis
- *   („Anglių lietus“) trukdžiai (registruojami per `registerSabotages`). 4–21 trukdžiai dar neįgyvendinti.
+ * - Įgyvendinti 1-asis („Klampios pusnys“), 2-asis („Varvekliai“), 3-iasis
+ *   („Anglių lietus“) ir 4-asis („Apversti ženklai“) trukdžiai (registruojami per
+ *   `registerSabotages`). 5–21 trukdžiai dar neįgyvendinti.
  * - `computeSpeedMultiplier(context)` grąžina 1.0, kol veikėjas nestovi pusnyje.
- * - Neprivalomi `getStatusLabel(context)` ir `renderScreenOverlay(ctx, context)` leidžia
- *   trukdžiams parodyti HUD būseną bei ekrano erdvės efektus (pvz., dūmų aptemimą).
+ * - Neprivalomi `getStatusLabel(context)`, `transformInput(dx, dy, context)` ir
+ *   `renderScreenOverlay(ctx, context)` leidžia trukdžiams keisti valdymą, HUD būseną ir ekrano efektus.
  *
  * Būsimo trukdžio registracijos šablonas:
  *
@@ -136,6 +137,24 @@
     }
 
     /**
+     * Transformuoja žaidėjo įvesties judėjimo vektorių (pvz., apverstos kryptys).
+     */
+    transformInputVector(dx, dy, context) {
+      let outX = dx;
+      let outY = dy;
+      for (const sabotage of this.sabotages) {
+        if (sabotage.enabled && typeof sabotage.transformInput === 'function') {
+          const res = sabotage.transformInput(outX, outY, context);
+          if (res && typeof res.dx === 'number' && typeof res.dy === 'number') {
+            outX = res.dx;
+            outY = res.dy;
+          }
+        }
+      }
+      return { dx: outX, dy: outY };
+    }
+
+    /**
      * Piešia trukdžių sluoksnį po veikėju (pvz., žemės zonos, paviršiai).
      */
     renderUnderPlayer(ctx, context) {
@@ -229,81 +248,136 @@
 
         for (const d of drifts) {
           const inside = isInsideDrift(d, context.player.x, context.player.y);
+          const pulse = 0.5 + 0.5 * Math.sin(t * 2.2 + d.x * 0.03);
 
           ctx.save();
           ctx.translate(d.x, d.y);
 
-          // Minkštas šešėlis po pusnimi
-          ctx.fillStyle = 'rgba(4, 12, 22, 0.34)';
+          // 1. Švelnus išsklaidytas prieblandos sniego perėjimas į kelią (be aštraus krašto)
+          const outerGlow = ctx.createRadialGradient(0, 0, Math.min(d.rx, d.ry) * 0.45, 0, 0, Math.max(d.rx, d.ry) * 1.18);
+          outerGlow.addColorStop(0, inside ? 'rgba(130, 208, 245, 0.24)' : 'rgba(120, 172, 214, 0.16)');
+          outerGlow.addColorStop(0.65, 'rgba(84, 134, 176, 0.08)');
+          outerGlow.addColorStop(1, 'rgba(24, 48, 72, 0)');
+          ctx.fillStyle = outerGlow;
           ctx.beginPath();
-          ctx.ellipse(6, 10, d.rx + 6, d.ry + 4, 0, 0, Math.PI * 2);
+          ctx.ellipse(0, 2, d.rx * 1.16, d.ry * 1.18, 0, 0, Math.PI * 2);
           ctx.fill();
 
-          // Pagrindinė pusnies masė
-          const base = ctx.createRadialGradient(-d.rx * 0.25, -d.ry * 0.35, 6, 0, 0, d.rx);
-          base.addColorStop(0, '#f4faff');
-          base.addColorStop(0.6, '#cfe3f4');
-          base.addColorStop(1, '#8fb2d1');
-          ctx.fillStyle = base;
-          ctx.beginPath();
-          ctx.ellipse(0, 0, d.rx, d.ry, 0, 0, Math.PI * 2);
-          ctx.fill();
-
-          // Smulkesnės sniego sangrūdos – tūrio įspūdis
-          ctx.fillStyle = 'rgba(244, 250, 255, 0.85)';
-          const lobes = [
-            [-0.45, -0.1, 0.38, 0.5],
-            [0.2, -0.28, 0.42, 0.5],
-            [0.5, 0.12, 0.32, 0.46],
-            [-0.1, 0.25, 0.4, 0.44],
+          // 2. Gilus mėnesienos šešėlis po pusnies sangrūdomis
+          ctx.fillStyle = 'rgba(7, 17, 30, 0.42)';
+          const shadowMounds = [
+            [-0.36, 0.18, 0.56, 0.62, -0.15],
+            [0.08, 0.22, 0.64, 0.64, 0.08],
+            [0.44, 0.12, 0.48, 0.56, 0.18],
           ];
-          for (const [lx, ly, sx, sy] of lobes) {
+          for (const [mx, my, sx, sy, rot] of shadowMounds) {
             ctx.beginPath();
-            ctx.ellipse(lx * d.rx, ly * d.ry, d.rx * sx, d.ry * sy, 0.2, 0, Math.PI * 2);
+            ctx.ellipse(mx * d.rx + 4, my * d.ry + 6, d.rx * sx, d.ry * sy, rot, 0, Math.PI * 2);
             ctx.fill();
           }
 
-          // Vėjo išlygintos šešėlinės bangos
-          ctx.strokeStyle = 'rgba(120, 156, 190, 0.5)';
-          ctx.lineWidth = 2;
-          ctx.lineCap = 'round';
-          for (let i = -1; i <= 1; i++) {
+          // 3. Organinės vėjo supustytos sniego sangrūdos (šaltos naktinės paletės tonai)
+          const mounds = [
+            [-0.44, 0.06, 0.52, 0.62, -0.18],
+            [0.42, 0.04, 0.5, 0.58, 0.16],
+            [-0.14, -0.2, 0.58, 0.6, -0.08],
+            [0.18, 0.18, 0.54, 0.54, 0.12],
+            [0.0, 0.0, 0.66, 0.64, -0.04],
+          ];
+          for (const [mx, my, sx, sy, rot] of mounds) {
+            const cx = mx * d.rx;
+            const cy = my * d.ry;
+            const rad = Math.max(d.rx * sx, d.ry * sy);
+            const grad = ctx.createRadialGradient(
+              cx - rad * 0.28,
+              cy - rad * 0.34,
+              4,
+              cx,
+              cy,
+              rad
+            );
+            grad.addColorStop(0, inside ? '#d4ecfc' : '#bfdcf2');
+            grad.addColorStop(0.55, '#86aecf');
+            grad.addColorStop(1, '#4c7294');
+
+            ctx.fillStyle = grad;
             ctx.beginPath();
-            ctx.ellipse(0, i * d.ry * 0.38, d.rx * 0.7, d.ry * 0.22, 0, Math.PI * 0.1, Math.PI * 0.9);
+            ctx.ellipse(cx, cy, d.rx * sx, d.ry * sy, rot, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // 4. Vėjo išraitytos S formos pusnies keteros (šešėlis + mėnesienos briauna)
+          const ridges = [
+            { y: -0.32, w: 0.68, curve: 0.16 },
+            { y: 0.02, w: 0.82, curve: -0.18 },
+            { y: 0.32, w: 0.6, curve: 0.14 },
+          ];
+          ctx.lineCap = 'round';
+          for (const r of ridges) {
+            const x0 = -d.rx * r.w;
+            const x1 = d.rx * r.w;
+            const y0 = d.ry * r.y;
+
+            // Tamsesnė įduba už keteros
+            ctx.strokeStyle = 'rgba(26, 52, 78, 0.42)';
+            ctx.lineWidth = 3.2;
+            ctx.beginPath();
+            ctx.moveTo(x0, y0 + 2);
+            ctx.bezierCurveTo(
+              x0 * 0.3,
+              y0 + d.ry * r.curve + 2,
+              x1 * 0.3,
+              y0 - d.ry * r.curve + 2,
+              x1,
+              y0 + 1
+            );
+            ctx.stroke();
+
+            // Šviesi mėnesienos apšviesta keteros viršūnė
+            ctx.strokeStyle = inside ? 'rgba(235, 249, 255, 0.72)' : 'rgba(218, 240, 255, 0.56)';
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.moveTo(x0, y0);
+            ctx.bezierCurveTo(
+              x0 * 0.3,
+              y0 + d.ry * r.curve,
+              x1 * 0.3,
+              y0 - d.ry * r.curve,
+              x1,
+              y0 - 1
+            );
             ctx.stroke();
           }
 
-          // Raštas kraštuose: pulsuojantis ledinis kontūras (ryškesnis, kai veikėjas viduje)
-          const pulse = 0.5 + 0.5 * Math.sin(t * 2.4 + d.x);
-          ctx.setLineDash([10, 8]);
-          ctx.lineDashOffset = -t * 6;
-          ctx.strokeStyle = inside
-            ? `rgba(127, 212, 245, ${0.75 + pulse * 0.2})`
-            : `rgba(190, 226, 248, ${0.38 + pulse * 0.18})`;
-          ctx.lineWidth = inside ? 3 : 2;
-          ctx.beginPath();
-          ctx.ellipse(0, 0, d.rx + 2, d.ry + 2, 0, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.setLineDash([]);
-
-          // Mirguliuojantys sniego kristalai
-          for (let i = 0; i < 6; i++) {
-            const a = i * 1.7 + d.x * 0.01;
-            const sx = Math.cos(a) * d.rx * 0.6;
-            const sy = Math.sin(a * 1.3) * d.ry * 0.55;
-            const tw = 0.5 + 0.5 * Math.sin(t * 3 + i * 1.9 + d.y);
-            ctx.fillStyle = `rgba(255, 255, 255, ${0.35 + tw * 0.55})`;
+          // 5. Subtilus ledinis švytėjimas, kai veikėjas brenda per pusnį
+          if (inside) {
+            ctx.strokeStyle = `rgba(148, 224, 255, ${0.42 + pulse * 0.25})`;
+            ctx.lineWidth = 2;
             ctx.beginPath();
-            ctx.arc(sx, sy, 1.6 + tw * 1.2, 0, Math.PI * 2);
+            ctx.ellipse(0, 0, d.rx * 0.96, d.ry * 0.94, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+
+          // 6. Subtilūs mėnesienoje žėrintys sniego kristalai
+          for (let i = 0; i < 7; i++) {
+            const a = i * 1.9 + d.x * 0.013;
+            const sx = Math.cos(a) * d.rx * 0.58;
+            const sy = Math.sin(a * 1.35) * d.ry * 0.52;
+            const tw = 0.5 + 0.5 * Math.sin(t * 2.8 + i * 2.1 + d.y);
+            ctx.fillStyle = `rgba(232, 247, 255, ${0.22 + tw * 0.5})`;
+            ctx.beginPath();
+            ctx.arc(sx, sy, 1.2 + tw * 1.1, 0, Math.PI * 2);
             ctx.fill();
           }
 
-          // Mažas užrašas, kad iškart būtų aišku – tai pusnis, o ne kliūtis
-          ctx.font = '700 10px system-ui, sans-serif';
+          // 7. Subtilus šiaurietiškas užrašas pusnies apačioje
+          ctx.font = '700 9.5px system-ui, sans-serif';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillStyle = 'rgba(70, 108, 144, 0.85)';
-          ctx.fillText('❄ KLAMPI PUSNIS', 0, d.ry * 0.62);
+          ctx.fillStyle = 'rgba(10, 22, 36, 0.55)';
+          ctx.fillText('❄ KLAMPI PUSNIS', 1, d.ry * 0.72 + 1);
+          ctx.fillStyle = inside ? 'rgba(215, 245, 255, 0.96)' : 'rgba(182, 218, 244, 0.82)';
+          ctx.fillText('❄ KLAMPI PUSNIS', 0, d.ry * 0.72);
 
           ctx.restore();
         }
@@ -1113,6 +1187,247 @@
   }
 
   /**
+   * 4 trukdis (gr. 5 d.) – Apversti ženklai.
+   * Ant kelių ir sankryžų stovi Grinčo apversti kelio ženklai. Palietus ženklą,
+   * 5 s apverčiamos visos judėjimo kryptys (kairė ↔ dešinė, aukštyn ↔ žemyn).
+   */
+  function createInvertedSignsSabotage() {
+    let invertTimer = 0;
+    let invertDuration = 5.0;
+    let globalCooldownTimer = 0;
+    let wasInverted = false;
+    let signCooldowns = new Map();
+
+    return {
+      id: 'grinch-04-inverted-signs',
+      day: 5,
+      name: 'Apversti ženklai',
+      shortDescription: 'Palietus Grinčo apverstą kelio ženklą, 5 s susikeičia visos judėjimo kryptys.',
+      enabled: true,
+
+      init() {
+        invertTimer = 0;
+        globalCooldownTimer = 0;
+        wasInverted = false;
+        signCooldowns = new Map();
+      },
+
+      reset() {
+        invertTimer = 0;
+        globalCooldownTimer = 0;
+        wasInverted = false;
+        signCooldowns = new Map();
+      },
+
+      update(dt, context) {
+        const settings = context.config.INVERTED_SIGN_SETTINGS || {
+          triggerRadius: 28,
+          invertDuration: 5.0,
+          signCooldown: 7.5,
+          postEffectGrace: 1.5,
+        };
+        const signs = context.config.INVERTED_SIGNS || [];
+        const player = context.player;
+
+        if (invertTimer > 0) {
+          invertTimer = Math.max(0, invertTimer - dt);
+        }
+        if (globalCooldownTimer > 0) {
+          globalCooldownTimer = Math.max(0, globalCooldownTimer - dt);
+        }
+
+        // Mažiname atskirų ženklų cooldown laikmačius
+        for (const [id, cd] of signCooldowns.entries()) {
+          if (cd - dt <= 0) {
+            signCooldowns.delete(id);
+          } else {
+            signCooldowns.set(id, cd - dt);
+          }
+        }
+
+        // Pranešimas pasibaigus apvertimui
+        if (wasInverted && invertTimer === 0) {
+          wasInverted = false;
+          context.showToast('Valdymo kryptys vėl įprastos.', 'default');
+        }
+
+        // Tikriname, ar veikėjas palietė aktyvų apverstą ženklą
+        if (invertTimer <= 0 && globalCooldownTimer <= 0) {
+          const hitDist = settings.triggerRadius + player.radius * 0.6;
+          for (const sign of signs) {
+            if (signCooldowns.has(sign.id)) continue;
+            if (Math.hypot(player.x - sign.x, player.y - sign.y) <= hitDist) {
+              invertDuration = settings.invertDuration;
+              invertTimer = settings.invertDuration;
+              globalCooldownTimer = settings.invertDuration + settings.postEffectGrace;
+              wasInverted = true;
+              signCooldowns.set(sign.id, settings.signCooldown);
+              context.showToast(
+                `Apversti ženklai! ${Math.round(settings.invertDuration)} s susikeitė judėjimo kryptys (⇄).`,
+                'warning'
+              );
+              break;
+            }
+          }
+        }
+      },
+
+      transformInput(dx, dy) {
+        if (invertTimer > 0) {
+          return { dx: -dx, dy: -dy };
+        }
+        return { dx, dy };
+      },
+
+      getStatusLabel() {
+        return invertTimer > 0 ? `Apversti ženklai (${invertTimer.toFixed(1)} s)` : null;
+      },
+
+      renderUnderPlayer(ctx, context) {
+        const signs = context.config.INVERTED_SIGNS || [];
+        const t = context.game.elapsedVisualTime;
+
+        for (const sign of signs) {
+          const onCooldown = signCooldowns.has(sign.id);
+          const pulse = 0.5 + 0.5 * Math.sin(t * 3.4 + sign.x * 0.02);
+
+          ctx.save();
+          ctx.translate(sign.x, sign.y);
+
+          // Grinčo klastos aura ant žemės po ženklu
+          ctx.setLineDash([6, 5]);
+          ctx.lineDashOffset = t * 10;
+          ctx.strokeStyle = onCooldown
+            ? 'rgba(160, 180, 198, 0.25)'
+            : `rgba(142, 232, 134, ${0.42 + pulse * 0.32})`;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 2, 24, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // Šešėlis ant sniego
+          ctx.fillStyle = 'rgba(4, 10, 18, 0.42)';
+          ctx.beginPath();
+          ctx.ellipse(4, 11, 16, 7, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Pakreiptas medinis stulpas ir apverstos rodyklių lentelės
+          ctx.save();
+          ctx.rotate(onCooldown ? 0.14 : 0.22 + Math.sin(t * 2.2 + sign.y) * 0.04);
+          if (onCooldown) ctx.globalAlpha = 0.58;
+
+          // Medinis stulpas
+          ctx.fillStyle = '#5c3d24';
+          ctx.fillRect(-3.5, -24, 7, 34);
+          ctx.strokeStyle = '#332012';
+          ctx.lineWidth = 1.4;
+          ctx.strokeRect(-3.5, -24, 7, 34);
+
+          // Viršutinė apversta rodyklės lentelė (į kairę)
+          ctx.save();
+          ctx.translate(0, -17);
+          ctx.rotate(-0.18);
+          ctx.fillStyle = '#d9a441';
+          ctx.beginPath();
+          ctx.moveTo(-21, 0);
+          ctx.lineTo(-13, -7);
+          ctx.lineTo(15, -7);
+          ctx.lineTo(15, 7);
+          ctx.lineTo(-13, 7);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = '#4a3114';
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+
+          ctx.fillStyle = '#24170a';
+          ctx.font = '800 9px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('⇄', 0, 0.5);
+          ctx.restore();
+
+          // Apatinė pakrypusi rodyklės lentelė (į dešinę)
+          ctx.save();
+          ctx.translate(0, -4);
+          ctx.rotate(0.22);
+          ctx.fillStyle = '#6ec274';
+          ctx.beginPath();
+          ctx.moveTo(20, 0);
+          ctx.lineTo(12, -6);
+          ctx.lineTo(-14, -6);
+          ctx.lineTo(-14, 6);
+          ctx.lineTo(12, 6);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = '#244728';
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+
+          ctx.fillStyle = '#102412';
+          ctx.font = '800 8.5px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('?!', 0, 0.5);
+          ctx.restore();
+
+          ctx.restore();
+
+          // Aiškus mažas užrašas po ženklu
+          ctx.font = '700 9.5px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'top';
+          ctx.fillStyle = onCooldown ? 'rgba(170, 190, 206, 0.55)' : 'rgba(182, 244, 174, 0.9)';
+          ctx.fillText('⇄ APVERSTAS ŽENKLAS', 0, 20);
+
+          ctx.restore();
+        }
+      },
+
+      renderOverPlayer(ctx, context) {
+        if (invertTimer <= 0) return;
+
+        const p = context.player;
+        const remainingRatio = Math.max(0, Math.min(1, invertTimer / (invertDuration || 5.0)));
+        const startAngle = -Math.PI / 2;
+
+        ctx.save();
+        ctx.translate(p.x, p.y - 28);
+
+        // Tamsus ženkliuko fonas
+        ctx.fillStyle = 'rgba(16, 30, 24, 0.85)';
+        ctx.beginPath();
+        ctx.arc(0, 0, 12, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Fono žiedas, kad aiškiai matytųsi mažėjanti dalis
+        ctx.strokeStyle = 'rgba(142, 232, 134, 0.2)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 12, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Žalias laiko indikatorius, mažėjantis kartu su likusiu apvertimo laiku
+        ctx.strokeStyle = '#8ee886';
+        ctx.lineWidth = 2.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(0, 0, 12, startAngle, startAngle + remainingRatio * Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = '#e7ffdf';
+        ctx.font = '800 11px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('⇄', 0, 0.5);
+
+        ctx.restore();
+      },
+    };
+  }
+
+  /**
    * Užregistruoja visus šiuo metu įgyvendintus Grinčo trukdžius.
    * Kiekvienas naujas trukdis pridedamas čia vienu `manager.register(...)` skambučiu.
    */
@@ -1120,6 +1435,7 @@
     manager.register(createSnowdriftsSabotage());
     manager.register(createIciclesSabotage());
     manager.register(createCoalRainSabotage());
+    manager.register(createInvertedSignsSabotage());
   }
 
   StolenStar.SabotageManager = SabotageManager;

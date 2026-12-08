@@ -123,6 +123,20 @@
       safeCheckpointRadius: 85, // Apsauginė zona aplink kontrolinius taškus
     },
 
+    // 4 trukdis – Apversti ženklai (palietus 5 s susikeičia visos judėjimo kryptys)
+    INVERTED_SIGN_SETTINGS: {
+      triggerRadius: 28,
+      invertDuration: 5.0, // Krypčių apvertimo trukmė (s)
+      signCooldown: 7.5, // Konkretaus ženklo atsistatymo laikas (s)
+      postEffectGrace: 1.5, // Apsauginis tarpas po efekto pabaigos (s)
+    },
+    INVERTED_SIGNS: [
+      { id: 'sign-workshop-crossroads', x: 455, y: 1095, label: 'Kelias nuo dirbtuvių' },
+      { id: 'sign-lakeshore-road', x: 855, y: 1082, label: 'Kelias prieš ežero pakrantę' },
+      { id: 'sign-forest-bend', x: 455, y: 615, label: 'Eglių miško kelio posūkis' },
+      { id: 'sign-bridge-entry', x: 865, y: 522, label: 'Kelias prieš ledo tiltą' },
+    ],
+
     // 5 šiaurės zonos pagal GAME_SPEC.md
     ZONES: [
       {

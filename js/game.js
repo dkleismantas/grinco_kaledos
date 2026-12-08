@@ -764,6 +764,10 @@
       if (this.keys.has('a') || this.keys.has('arrowleft')) dx -= 1;
       if (this.keys.has('d') || this.keys.has('arrowright')) dx += 1;
 
+      const transformed = this.sabotageManager.transformInputVector(dx, dy, sabotageContext);
+      dx = transformed.dx;
+      dy = transformed.dy;
+
       if (dx !== 0 || dy !== 0) {
         const len = Math.hypot(dx, dy);
         dx /= len;
