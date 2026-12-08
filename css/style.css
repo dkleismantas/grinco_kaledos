@@ -196,6 +196,15 @@ body {
   text-overflow: ellipsis;
 }
 
+.hud-coords {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  letter-spacing: 0.04em;
+}
+
 .hud-stats-block {
   display: flex;
   align-items: center;

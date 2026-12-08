@@ -17,7 +17,7 @@
     START_NIGHT_HOUR: 20, // Gruodžio 23 d. 20:00
     END_NIGHT_HOUR: 24, // Kūčių vidurnaktis (00:00)
     MAX_LIVES: 3, // 3 snaigės
-    INVULNERABILITY_SECONDS: 1.5, // Apsauga po 1 snaigės praradimo
+    INVULNERABILITY_SECONDS: 1.2, // Apsauga po 1 snaigės praradimo
     TOTAL_SHARDS_COUNT: 12,
     TOTAL_PLANNED_SABOTAGES: 21,
 
@@ -45,9 +45,62 @@
     SNOWDRIFTS: [
       { id: 'drift-yard-path', x: 725, y: 1098, rx: 95, ry: 56, label: 'Kelias nuo dirbtuvių' },
       { id: 'drift-lake-road', x: 1335, y: 1105, rx: 100, ry: 54, label: 'Ežero kelias' },
-      { id: 'drift-forest-trail', x: 405, y: 745, rx: 82, ry: 58, label: 'Miško takas' },
-      { id: 'drift-bridge-approach', x: 610, y: 505, rx: 88, ry: 50, label: 'Takas į tiltą' },
-      { id: 'drift-cave-mouth', x: 1710, y: 528, rx: 82, ry: 46, label: 'Olos prieiga' },
+      { id: 'drift-forest-trail', x: 365, y: 810, rx: 82, ry: 52, label: 'Šiaurinis miško takas' },
+      { id: 'drift-bridge-approach', x: 615, y: 505, rx: 88, ry: 50, label: 'Takas link ledo tilto' },
+      { id: 'drift-cave-pass', x: 1800, y: 805, rx: 86, ry: 48, label: 'Snieguota perėja link olos' },
+    ],
+
+    // 2 trukdis – Varvekliai (pavojingos zonos prie skardžių, tarpeklio ir olos angų / skliautų)
+    ICICLE_SETTINGS: {
+      warningDuration: 1.0, // Įspėjamojo šešėlio / taikinio trukmė (s)
+      fallDuration: 0.22, // Varveklio kritimo trukmė (s)
+      shatterDuration: 0.55, // Ledo šukių išsisklaidymo trukmė (s)
+      hitRadius: 24, // Smūgio spindulys ant žemės
+      spawnIntervalMin: 0.85,
+      spawnIntervalMax: 1.45,
+      activeMargin: 220, // Kiek px nuo zonos pradėti generuoti varveklius
+    },
+    ICICLE_ZONES: [
+      {
+        id: 'icicles-bridge',
+        label: 'Griūvančio ledo tilto tarpeklis',
+        x: 965,
+        y: 472,
+        w: 475,
+        h: 106,
+      },
+      {
+        id: 'icicles-cave-arch',
+        label: 'Vakarinė Grinčo olos anga',
+        x: 1465,
+        y: 454,
+        w: 100,
+        h: 148,
+      },
+      {
+        id: 'icicles-cave-south-pass',
+        label: 'Pietinė olos anga tarp uolų',
+        x: 1742,
+        y: 612,
+        w: 116,
+        h: 145,
+      },
+      {
+        id: 'icicles-cave-vault',
+        label: 'Grinčo olos uoliniai skliautai',
+        x: 1665,
+        y: 200,
+        w: 375,
+        h: 300,
+      },
+      {
+        id: 'icicles-lake-cliff',
+        label: 'Šiaurės rytų ežero uolų skardis',
+        x: 1930,
+        y: 880,
+        w: 235,
+        h: 155,
+      },
     ],
 
     // 5 šiaurės zonos pagal GAME_SPEC.md

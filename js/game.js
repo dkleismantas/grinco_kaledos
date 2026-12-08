@@ -219,6 +219,7 @@
         nightTime: document.getElementById('hud-night-time'),
         nightProgressFill: document.getElementById('night-progress-fill'),
         zoneName: document.getElementById('hud-zone-name'),
+        coords: document.getElementById('hud-coords'),
         shards: document.getElementById('hud-shards'),
         lives: document.getElementById('hud-lives'),
         checkpointLabel: document.getElementById('hud-checkpoint-label'),
@@ -891,6 +892,9 @@
       this.ui.nightTime.textContent = formatNightClock(this.remainingTime);
 
       this.ui.zoneName.textContent = this.currentZone.name;
+      if (this.ui.coords) {
+        this.ui.coords.textContent = `X: ${Math.round(this.player.x)} • Y: ${Math.round(this.player.y)}`;
+      }
       this.ui.shards.textContent = `${this.getCollectedShardsCount()}/${CONFIG.TOTAL_SHARDS_COUNT}`;
 
       // 3 snaigių atvaizdavimas
