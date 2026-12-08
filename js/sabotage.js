@@ -5,9 +5,9 @@
  * (gruodžio 2–22 d.) nekeičiant pagrindinio judėjimo ar žaidimo ciklo kodo.
  *
  * MVP būsena:
- * - Įgyvendinti 1-asis („Klampios pusnys“), 2-asis („Varvekliai“), 3-iasis
- *   („Anglių lietus“), 4-asis („Apversti ženklai“) ir 5-asis („Užrakinti vartai ir
- *   3 rakto dalys“) trukdžiai (registruojami per `registerSabotages`). 6–21 trukdžiai dar neįgyvendinti.
+ * - Įgyvendinti 1–6 Grinčo trukdžiai: „Klampios pusnys“, „Varvekliai“, „Anglių lietus“,
+ *   „Apversti ženklai“, „Užrakinti vartai ir 3 rakto dalys“ bei „Žali pėdsakai ant ledo“
+ *   (registruojami per `registerSabotages`). 7–21 trukdžiai dar neįgyvendinti.
  * - `computeSpeedMultiplier(context)` grąžina 1.0, kol veikėjas nestovi pusnyje.
  * - Neprivalomi `getStatusLabel`, `transformInput`, `getExtraObstacles` ir
  *   `renderScreenOverlay` leidžia trukdžiams keisti valdymą, kliūtis, HUD ir ekrano efektus.
@@ -1752,6 +1752,332 @@
   }
 
   /**
+   * 6 trukdis (gr. 7 d.) – Žali pėdsakai ant ledo.
+   * Užšalusio ežero lede saugu eiti tik žalių Grinčo pėdsakų taku (vedančiu prie
+   * Šukės #2, II ir III rakto dalių bei perėjos link olos). Žengus ant trapaus ledo
+   * danga įlūžta, atimama 1 snaigė, o įlūžusi vieta po kelių sekundžių vėl užšąla.
+   */
+  function createThinIceTracksSabotage() {
+    let brokenHoles = [];
+    let crackTimer = 0;
+    let onThinIce = false;
+    let onSafeTrack = false;
+    let cachedFootprints = null;
+
+    function distToSegment(px, py, x1, y1, x2, y2) {
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const lenSq = dx * dx + dy * dy;
+      if (lenSq < 0.0001) return Math.hypot(px - x1, py - y1);
+      const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq));
+      return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+    }
+
+    function isOnSafeTracks(x, y, tracks, halfWidth) {
+      for (const poly of tracks) {
+        for (let i = 0; i < poly.length - 1; i++) {
+          const [x1, y1] = poly[i];
+          const [x2, y2] = poly[i + 1];
+          if (distToSegment(x, y, x1, y1, x2, y2) <= halfWidth) {
+            return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    function buildFootprints(tracks) {
+      const steps = [];
+      const spacing = 28;
+      let side = 1;
+
+      for (const poly of tracks) {
+        let carry = 0;
+        for (let i = 0; i < poly.length - 1; i++) {
+          const [x1, y1] = poly[i];
+          const [x2, y2] = poly[i + 1];
+          const segLen = Math.hypot(x2 - x1, y2 - y1);
+          if (segLen < 1) continue;
+          const angle = Math.atan2(y2 - y1, x2 - x1);
+          const nx = -Math.sin(angle);
+          const ny = Math.cos(angle);
+
+          let d = carry;
+          while (d <= segLen) {
+            const frac = d / segLen;
+            const offset = side * 7;
+            steps.push({
+              x: x1 + (x2 - x1) * frac + nx * offset,
+              y: y1 + (y2 - y1) * frac + ny * offset,
+              angle,
+              side,
+            });
+            side *= -1;
+            d += spacing;
+          }
+          carry = d - segLen;
+        }
+      }
+      return steps;
+    }
+
+    return {
+      id: 'grinch-06-thin-ice-tracks',
+      day: 7,
+      name: 'Žali pėdsakai ant ledo',
+      shortDescription: 'Ant užšalusio ežero saugu eiti tik žaliais Grinčo pėdsakais – kitur trapus ledas lūžta.',
+      enabled: true,
+
+      init(context) {
+        brokenHoles = [];
+        crackTimer = 0;
+        onThinIce = false;
+        onSafeTrack = false;
+        cachedFootprints = buildFootprints((context && context.config && context.config.THIN_ICE_TRACKS) || []);
+      },
+
+      reset() {
+        brokenHoles = [];
+        crackTimer = 0;
+        onThinIce = false;
+        onSafeTrack = false;
+      },
+
+      update(dt, context) {
+        const settings = context.config.THIN_ICE_SETTINGS || {
+          bounds: { x: 1035, y: 855, w: 1025, h: 490 },
+          safeHalfWidth: 38,
+          crackDelay: 0.28,
+          holeDuration: 5.5,
+          holeRadius: 34,
+          safeReturnPos: { x: 1005, y: 1095 },
+        };
+        const tracks = context.config.THIN_ICE_TRACKS || [];
+        const player = context.player;
+
+        if (!cachedFootprints) {
+          cachedFootprints = buildFootprints(tracks);
+        }
+
+        // Atnaujiname įlūžusio ledo properšų atsistatymą
+        for (let i = brokenHoles.length - 1; i >= 0; i--) {
+          brokenHoles[i].remaining -= dt;
+          if (brokenHoles[i].remaining <= 0) {
+            brokenHoles.splice(i, 1);
+          }
+        }
+
+        const inIceBounds = isPointInRect(settings.bounds, player.x, player.y, 0);
+        if (!inIceBounds) {
+          onThinIce = false;
+          onSafeTrack = false;
+          crackTimer = 0;
+          return;
+        }
+
+        const safe = isOnSafeTracks(player.x, player.y, tracks, settings.safeHalfWidth);
+        if (safe) {
+          onSafeTrack = true;
+          onThinIce = false;
+          crackTimer = Math.max(0, crackTimer - dt * 2.5);
+          return;
+        }
+
+        // Veikėjas ant trapaus ledo už žalių pėdsakų ribų
+        onSafeTrack = false;
+        onThinIce = true;
+
+        // Jei veikėjas dar nemirtingas po smūgio, nelūžtame pakartotinai
+        if (context.game.invulnerableTimer > 0) {
+          crackTimer = 0;
+          return;
+        }
+
+        crackTimer += dt;
+        if (crackTimer >= settings.crackDelay) {
+          crackTimer = 0;
+          onThinIce = false;
+
+          // Sukuriame įlūžusio ledo plotą, kuris po kelių sekundžių vėl užšals
+          brokenHoles.push({
+            x: player.x,
+            y: player.y,
+            r: settings.holeRadius,
+            duration: settings.holeDuration,
+            remaining: settings.holeDuration,
+          });
+
+          const livesBefore = context.lives;
+          const damaged = context.damagePlayer(1, 'Įlūžo ledas');
+
+          // Jei dar liko snaigių (neįvyko checkpoint respawn), grąžiname į saugų ežero krantą / pėdsakų pradžią
+          if (damaged && livesBefore > 1 && settings.safeReturnPos) {
+            player.x = settings.safeReturnPos.x;
+            player.y = settings.safeReturnPos.y;
+            player.vx = 0;
+            player.vy = 0;
+          }
+        }
+      },
+
+      getStatusLabel() {
+        if (onThinIce) return '⚠ Trapus ledas!';
+        if (onSafeTrack) return 'Žali pėdsakai (saugu)';
+        return null;
+      },
+
+      renderUnderPlayer(ctx, context) {
+        const settings = context.config.THIN_ICE_SETTINGS;
+        const tracks = context.config.THIN_ICE_TRACKS || [];
+        if (!settings || !settings.bounds) return;
+        const b = settings.bounds;
+        const t = context.game.elapsedVisualTime;
+
+        if (!cachedFootprints) {
+          cachedFootprints = buildFootprints(tracks);
+        }
+
+        ctx.save();
+
+        // 1. Subtilus trapaus ežero ledo kontūras ir įspėjamasis užrašas
+        ctx.strokeStyle = 'rgba(155, 224, 255, 0.22)';
+        ctx.setLineDash([10, 10]);
+        ctx.lineWidth = 1.6;
+        ctx.strokeRect(b.x, b.y, b.w, b.h);
+        ctx.setLineDash([]);
+
+        ctx.font = '700 10px system-ui, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = 'rgba(165, 232, 200, 0.8)';
+        ctx.fillText('⚠ TRAPUS LEDAS – EIK ŽALIAIS PĖDSAKAIS', b.x + 158, b.y + 10);
+
+        // 2. Saugaus koridoriaus švelnus smaragdinis atspalvis ant ledo
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        for (const poly of tracks) {
+          if (poly.length < 2) continue;
+          ctx.beginPath();
+          ctx.moveTo(poly[0][0], poly[0][1]);
+          for (let i = 1; i < poly.length; i++) {
+            ctx.lineTo(poly[i][0], poly[i][1]);
+          }
+
+          ctx.strokeStyle = 'rgba(84, 212, 138, 0.14)';
+          ctx.lineWidth = settings.safeHalfWidth * 1.9;
+          ctx.stroke();
+
+          ctx.strokeStyle = 'rgba(124, 236, 168, 0.28)';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([8, 10]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        // 3. Ryškūs žali Grinčo pėdsakai išilgai saugaus tako
+        for (let i = 0; i < cachedFootprints.length; i++) {
+          const fp = cachedFootprints[i];
+          const glow = 0.72 + 0.18 * Math.sin(t * 2.4 + i * 0.4);
+
+          ctx.save();
+          ctx.translate(fp.x, fp.y);
+          ctx.rotate(fp.angle);
+
+          // Švelnus žalias švytėjimas po pėdsaku
+          ctx.fillStyle = `rgba(96, 230, 146, ${0.22 * glow})`;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 10, 6.2, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Pagrindinė Grinčo pėdos forma
+          ctx.fillStyle = `rgba(74, 206, 124, ${0.86 * glow})`;
+          ctx.beginPath();
+          ctx.ellipse(-1, 0, 6.2, 3.6, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Trys priekiniai pirštukai
+          ctx.fillStyle = `rgba(138, 244, 174, ${0.9 * glow})`;
+          ctx.beginPath();
+          ctx.arc(6.2, -2.5, 1.5, 0, Math.PI * 2);
+          ctx.arc(7.4, 0, 1.6, 0, Math.PI * 2);
+          ctx.arc(6.2, 2.5, 1.5, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.restore();
+        }
+
+        // 4. Įlūžusio ledo properšos (su atsistatymo animacija pabaigoje)
+        for (const hole of brokenHoles) {
+          const refreezeRatio = hole.remaining < 1.2 ? hole.remaining / 1.2 : 1;
+          const r = hole.r * (0.55 + 0.45 * refreezeRatio);
+
+          ctx.save();
+          ctx.translate(hole.x, hole.y);
+          ctx.globalAlpha = Math.max(0.2, refreezeRatio);
+
+          // Tamsus ledinis vanduo
+          const grad = ctx.createRadialGradient(-4, -4, 4, 0, 0, r);
+          grad.addColorStop(0, '#041220');
+          grad.addColorStop(0.7, '#092238');
+          grad.addColorStop(1, '#1a4969');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          for (let a = 0; a < 10; a++) {
+            const ang = (Math.PI * 2 * a) / 10;
+            const jag = a % 2 === 0 ? 1 : 0.78;
+            const hx = Math.cos(ang) * r * jag;
+            const hy = Math.sin(ang) * r * jag;
+            if (a === 0) ctx.moveTo(hx, hy);
+            else ctx.lineTo(hx, hy);
+          }
+          ctx.closePath();
+          ctx.fill();
+
+          // Aštrus baltai melsvas lūžio kraštas ir įtrūkimų spinduliai
+          ctx.strokeStyle = 'rgba(205, 242, 255, 0.85)';
+          ctx.lineWidth = 2.2;
+          ctx.stroke();
+
+          ctx.strokeStyle = 'rgba(180, 232, 255, 0.55)';
+          ctx.lineWidth = 1.4;
+          for (let k = 0; k < 5; k++) {
+            const ang = k * 1.25 + 0.3;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(ang) * r * 0.85, Math.sin(ang) * r * 0.85);
+            ctx.lineTo(Math.cos(ang) * (r + 14), Math.sin(ang) * (r + 14));
+            ctx.stroke();
+          }
+
+          ctx.restore();
+        }
+
+        // 5. Momentinis įtrūkimų voratinklis po elfo kojomis, kai žengia ant trapaus ledo
+        if (onThinIce && crackTimer > 0) {
+          const p = Math.min(1, crackTimer / (settings.crackDelay || 0.28));
+          const px = context.player.x;
+          const py = context.player.y;
+
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.strokeStyle = `rgba(225, 248, 255, ${0.45 + p * 0.55})`;
+          ctx.lineWidth = 1.8;
+          for (let k = 0; k < 6; k++) {
+            const ang = k * (Math.PI / 3) + 0.2;
+            const len = 14 + p * 22;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(Math.cos(ang) * len, Math.sin(ang) * len);
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        ctx.restore();
+      },
+    };
+  }
+
+  /**
    * Užregistruoja visus šiuo metu įgyvendintus Grinčo trukdžius.
    * Kiekvienas naujas trukdis pridedamas čia vienu `manager.register(...)` skambučiu.
    */
@@ -1761,6 +2087,7 @@
     manager.register(createCoalRainSabotage());
     manager.register(createInvertedSignsSabotage());
     manager.register(createLockedGateSabotage());
+    manager.register(createThinIceTracksSabotage());
   }
 
   StolenStar.SabotageManager = SabotageManager;

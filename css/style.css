@@ -606,13 +606,15 @@ body {
   background: rgba(5, 11, 19, 0.78);
   backdrop-filter: blur(7px);
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
-  transition: opacity 0.24s ease;
+  transition: opacity 0.24s ease, visibility 0.24s ease;
   z-index: 20;
 }
 
 .modal-overlay.active {
   opacity: 1;
+  visibility: visible;
   pointer-events: auto;
 }
 

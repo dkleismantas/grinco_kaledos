@@ -186,6 +186,37 @@
       },
     ],
 
+    // 6 trukdis – Žali pėdsakai ant ledo (tik Užšalusio ežero zonoje, be ledo tilto)
+    THIN_ICE_SETTINGS: {
+      bounds: { x: 1035, y: 855, w: 1025, h: 490 }, // Trapaus ledo plotas ežere (paliekant saugią pakrantę ties cp-lake)
+      safeHalfWidth: 38, // Saugaus pėdsakų koridoriaus pusplotis (px)
+      crackDelay: 0.28, // Trumpas įtrūkimo laikas prieš lūžį (s)
+      holeDuration: 5.5, // Po kiek sekundžių įlūžęs ledas vėl užšąla (s)
+      holeRadius: 34,
+      safeReturnPos: { x: 1005, y: 1095 }, // Saugus krantas / pėdsakų pradžia prie ežero
+    },
+    THIN_ICE_TRACKS: [
+      // Pagrindinis pėdsakų takas: nuo ežero pakrantės per Šukę #2 iki šiaurinės perėjos link olos
+      [
+        [1020, 1095],
+        [1200, 1110],
+        [1360, 1105],
+        [1520, 1075],
+        [1690, 1115],
+        [1725, 965],
+        [1795, 845],
+      ],
+      // Rytinė atšaka: nuo Šukės #2 prie II ir III rakto dalių ir atgal į šiaurinį krantą
+      [
+        [1690, 1115],
+        [1835, 1165],
+        [1965, 1235],
+        [2015, 1085],
+        [1945, 920],
+        [1865, 845],
+      ],
+    ],
+
     // 5 šiaurės zonos pagal GAME_SPEC.md
     ZONES: [
       {

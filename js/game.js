@@ -394,6 +394,16 @@
             e.preventDefault();
           }
           this.keys.add(key);
+          return;
+        }
+
+        if (this.state === GAME_STATE.STORY_CARD && (key === 'enter' || key === ' ')) {
+          e.preventDefault();
+          if (this.typewriter.visibleChars < this.typewriter.fullText.length) {
+            this.completeTypewriterImmediately();
+          } else {
+            this.closeStoryCard();
+          }
         }
       });
 
@@ -456,9 +466,13 @@
     }
 
     startExpedition() {
+      if (this.state !== GAME_STATE.START) return;
       this.state = GAME_STATE.PLAYING;
       this.keys.clear();
       this.hideAllModals();
+      if (document.activeElement && typeof document.activeElement.blur === 'function') {
+        document.activeElement.blur();
+      }
       this.showToast('Ekspedicija prasidėjo! Sek žalius pėdsakus ir ieškok šukių.', 'gold');
       this.updateHud();
     }
@@ -644,14 +658,18 @@
     }
 
     closeStoryCard() {
+      if (this.state !== GAME_STATE.STORY_CARD) return;
       this.stopTypewriter();
       this.ui.modalStory.classList.remove('active');
+      if (document.activeElement && typeof document.activeElement.blur === 'function') {
+        document.activeElement.blur();
+      }
 
       // Patikriname pergalės sąlygą (visos aktyvios MVP šukės surinktos)
       const activeShards = this.getActiveMvpShards();
       const collectedActiveCount = activeShards.filter((s) => s.collected).length;
 
-      if (!this.typewriter.isReplayReview && collectedActiveCount >= activeShards.length) {
+      if (collectedActiveCount >= activeShards.length) {
         this.triggerVictory();
         return;
       }
