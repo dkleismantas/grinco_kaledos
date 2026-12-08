@@ -941,3 +941,12 @@ body {
   font-weight: 700;
   text-shadow: 0 0 8px rgba(140, 210, 255, 0.8);
 }
+
+.hud-key-chip.is-unlocked {
+  border-color: rgba(114, 224, 152, 0.65);
+  box-shadow: 0 0 12px rgba(104, 214, 142, 0.24);
+}
+
+.hud-key-chip.is-unlocked .hud-stat-value {
+  color: #8cf0ac;
+}

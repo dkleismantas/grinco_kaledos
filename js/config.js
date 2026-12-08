@@ -137,6 +137,55 @@
       { id: 'sign-bridge-entry', x: 865, y: 522, label: 'Kelias prieš ledo tiltą' },
     ],
 
+    // 5 trukdis – Užrakinti vartai ir 3 rakto dalys (Grinčo olos įėjimai atsidaro surinkus 3/3)
+    LOCKED_GATE_SETTINGS: {
+      collectRadius: 30,
+      gatePromptMargin: 28,
+      promptCooldown: 2.5,
+    },
+    LOCKED_GATES: [
+      {
+        id: 'gate-cave-west',
+        label: 'Vakariniai olos vartai',
+        orientation: 'vertical',
+        shape: 'rect',
+        x: 1482,
+        y: 447,
+        w: 28,
+        h: 163,
+      },
+      {
+        id: 'gate-cave-south',
+        label: 'Pietiniai olos vartai',
+        orientation: 'horizontal',
+        shape: 'rect',
+        x: 1740,
+        y: 696,
+        w: 120,
+        h: 28,
+      },
+    ],
+    KEY_PIECES: [
+      {
+        id: 'key-1',
+        x: 245,
+        y: 785,
+        label: 'Dirbtuvių ir miško pakraštys',
+      },
+      {
+        id: 'key-2',
+        x: 1965,
+        y: 1235,
+        label: 'Tolimoji užšalusio ežero pakrantė',
+      },
+      {
+        id: 'key-3',
+        x: 1945,
+        y: 920,
+        label: 'Uolėtos olos prieigos (prie varveklių)',
+      },
+    ],
+
     // 5 šiaurės zonos pagal GAME_SPEC.md
     ZONES: [
       {

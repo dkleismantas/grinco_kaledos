@@ -221,6 +221,8 @@
         zoneName: document.getElementById('hud-zone-name'),
         coords: document.getElementById('hud-coords'),
         shards: document.getElementById('hud-shards'),
+        keys: document.getElementById('hud-keys'),
+        keyChip: document.getElementById('hud-key-chip'),
         lives: document.getElementById('hud-lives'),
         checkpointLabel: document.getElementById('hud-checkpoint-label'),
         speedLabel: document.getElementById('hud-speed-label'),
@@ -465,7 +467,7 @@
       this.stopTypewriter();
       this.keys.clear();
       this.initGameState();
-      this.sabotageManager.resetAll(this.getSabotageContext());
+      this.sabotageManager.resetAll(this.getSabotageContext(), 'restart');
       this.renderSidebarSabotages();
       this.renderSidebarClues();
       this.hideAllModals();
@@ -536,7 +538,7 @@
       }
 
       this.currentZone = this.findZoneAt(this.player.x, this.player.y);
-      this.sabotageManager.resetAll(this.getSabotageContext());
+      this.sabotageManager.resetAll(this.getSabotageContext(), 'checkpoint');
       this.audio.playRespawn();
       this.showToast(
         `Prarastos visos 3 snaigės! Grįžta į „${cp.name}“ — laikas atsuktas į ${formatCountdown(this.remainingTime)}.`,
@@ -807,9 +809,14 @@
       p.x = clamp(p.x, pad, CONFIG.WORLD_WIDTH - pad);
       p.y = clamp(p.y, pad, CONFIG.WORLD_HEIGHT - pad);
 
+      const extraObstacles = this.sabotageManager.getExtraObstacles(this.getSabotageContext());
+      const allObstacles = extraObstacles.length > 0
+        ? CONFIG.OBSTACLES.concat(extraObstacles)
+        : CONFIG.OBSTACLES;
+
       // Du iteracijų praėjimai sklandžiam slydimui ties kampais
       for (let pass = 0; pass < 2; pass++) {
-        for (const obs of CONFIG.OBSTACLES) {
+        for (const obs of allObstacles) {
           if (obs.shape === 'rect') {
             const closestX = clamp(p.x, obs.x, obs.x + obs.w);
             const closestY = clamp(p.y, obs.y, obs.y + obs.h);
@@ -900,6 +907,20 @@
         this.ui.coords.textContent = `X: ${Math.round(this.player.x)} • Y: ${Math.round(this.player.y)}`;
       }
       this.ui.shards.textContent = `${this.getCollectedShardsCount()}/${CONFIG.TOTAL_SHARDS_COUNT}`;
+
+      if (this.ui.keys) {
+        let keyProg = { collected: 0, total: (CONFIG.KEY_PIECES || []).length || 3 };
+        for (const sab of this.sabotageManager.getActiveSabotages()) {
+          if (typeof sab.getKeyProgress === 'function') {
+            keyProg = sab.getKeyProgress();
+            break;
+          }
+        }
+        this.ui.keys.textContent = `${keyProg.collected}/${keyProg.total}`;
+        if (this.ui.keyChip) {
+          this.ui.keyChip.classList.toggle('is-unlocked', keyProg.collected >= keyProg.total);
+        }
+      }
 
       // 3 snaigių atvaizdavimas
       const lifeIcons = this.ui.lives.querySelectorAll('.snowflake-life');

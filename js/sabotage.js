@@ -6,11 +6,11 @@
  *
  * MVP būsena:
  * - Įgyvendinti 1-asis („Klampios pusnys“), 2-asis („Varvekliai“), 3-iasis
- *   („Anglių lietus“) ir 4-asis („Apversti ženklai“) trukdžiai (registruojami per
- *   `registerSabotages`). 5–21 trukdžiai dar neįgyvendinti.
+ *   („Anglių lietus“), 4-asis („Apversti ženklai“) ir 5-asis („Užrakinti vartai ir
+ *   3 rakto dalys“) trukdžiai (registruojami per `registerSabotages`). 6–21 trukdžiai dar neįgyvendinti.
  * - `computeSpeedMultiplier(context)` grąžina 1.0, kol veikėjas nestovi pusnyje.
- * - Neprivalomi `getStatusLabel(context)`, `transformInput(dx, dy, context)` ir
- *   `renderScreenOverlay(ctx, context)` leidžia trukdžiams keisti valdymą, HUD būseną ir ekrano efektus.
+ * - Neprivalomi `getStatusLabel`, `transformInput`, `getExtraObstacles` ir
+ *   `renderScreenOverlay` leidžia trukdžiams keisti valdymą, kliūtis, HUD ir ekrano efektus.
  *
  * Būsimo trukdžio registracijos šablonas:
  *
@@ -100,10 +100,10 @@
     /**
      * Atstato visų trukdžių vidines būsenas (restart / checkpoint respawn metu).
      */
-    resetAll(context) {
+    resetAll(context, reason = 'restart') {
       for (const sabotage of this.sabotages) {
         if (typeof sabotage.reset === 'function') {
-          sabotage.reset(context);
+          sabotage.reset(context, reason);
         }
       }
     }
@@ -152,6 +152,22 @@
         }
       }
       return { dx: outX, dy: outY };
+    }
+
+    /**
+     * Grąžina papildomas dinamines fizines kliūtis (pvz., užrakintus vartus).
+     */
+    getExtraObstacles(context) {
+      const list = [];
+      for (const sabotage of this.sabotages) {
+        if (sabotage.enabled && typeof sabotage.getExtraObstacles === 'function') {
+          const items = sabotage.getExtraObstacles(context);
+          if (Array.isArray(items) && items.length > 0) {
+            for (const obs of items) list.push(obs);
+          }
+        }
+      }
+      return list;
     }
 
     /**
@@ -1428,6 +1444,314 @@
   }
 
   /**
+   * 5 trukdis (gr. 6 d.) – Užrakinti vartai ir 3 rakto dalys.
+   * Grinčo olos įėjimai užrakinti fiziniais vartais. Surinkus visas 3 žemėlapyje
+   * paslėptas švytinčias rakto dalis (3/3), vartai atsidaro ir praleidžia veikėją.
+   */
+  function createLockedGateSabotage() {
+    let collectedIds = new Set();
+    let unlocked = false;
+    let promptCooldown = 0;
+
+    function getTotalKeys(config) {
+      return (config && config.KEY_PIECES ? config.KEY_PIECES.length : 3) || 3;
+    }
+
+    function isNearRect(rect, x, y, margin) {
+      return (
+        x >= rect.x - margin &&
+        x <= rect.x + rect.w + margin &&
+        y >= rect.y - margin &&
+        y <= rect.y + rect.h + margin
+      );
+    }
+
+    return {
+      id: 'grinch-05-locked-gate',
+      day: 6,
+      name: 'Užrakinti vartai ir 3 rakto dalys',
+      shortDescription: 'Grinčo olos vartai užrakinti – atrakinimui reikia surinkti visas 3 paslėptas rakto dalis.',
+      enabled: true,
+
+      init() {
+        collectedIds = new Set();
+        unlocked = false;
+        promptCooldown = 0;
+      },
+
+      reset(context, reason) {
+        promptCooldown = 0;
+        // Checkpoint grąžinimas išsaugo jau surinktas rakto dalis (kaip ir šukes),
+        // o pilnas restart jas vėl atstato į 0/3.
+        if (reason !== 'checkpoint') {
+          collectedIds = new Set();
+          unlocked = false;
+        }
+      },
+
+      getKeyProgress() {
+        return {
+          collected: collectedIds.size,
+          total: 3,
+          unlocked,
+        };
+      },
+
+      getExtraObstacles(context) {
+        if (unlocked) return [];
+        const gates = (context && context.config && context.config.LOCKED_GATES) || [];
+        return gates;
+      },
+
+      update(dt, context) {
+        const settings = context.config.LOCKED_GATE_SETTINGS || {
+          collectRadius: 30,
+          gatePromptMargin: 28,
+          promptCooldown: 2.5,
+        };
+        const keys = context.config.KEY_PIECES || [];
+        const gates = context.config.LOCKED_GATES || [];
+        const player = context.player;
+        const total = getTotalKeys(context.config);
+
+        if (promptCooldown > 0) {
+          promptCooldown = Math.max(0, promptCooldown - dt);
+        }
+
+        // 1. Tikriname, ar veikėjas paėmė kurią nors rakto dalį
+        for (const k of keys) {
+          if (collectedIds.has(k.id)) continue;
+          if (Math.hypot(player.x - k.x, player.y - k.y) <= settings.collectRadius + player.radius * 0.5) {
+            collectedIds.add(k.id);
+            const count = collectedIds.size;
+
+            if (context.game && context.game.audio && typeof context.game.audio.playCheckpoint === 'function') {
+              context.game.audio.playCheckpoint();
+            }
+
+            if (count >= total) {
+              unlocked = true;
+              context.showToast(
+                `Surinktos visos ${total}/${total} rakto dalys! Grinčo olos vartai atrakinti!`,
+                'gold'
+              );
+            } else {
+              const missing = total - count;
+              context.showToast(
+                `Rasta rakto dalis (${count}/${total})! Liko surasti dar ${missing}.`,
+                'gold'
+              );
+            }
+          }
+        }
+
+        // 2. Jei vartai dar užrakinti ir veikėjas priartėja – parodome, kiek dalių trūksta
+        if (!unlocked && promptCooldown <= 0) {
+          for (const gate of gates) {
+            if (isNearRect(gate, player.x, player.y, settings.gatePromptMargin + player.radius)) {
+              const count = collectedIds.size;
+              const missing = Math.max(1, total - count);
+              const noun = missing === 1 ? 'dalies' : 'dalių';
+              context.showToast(
+                `Vartai užrakinti! Trūksta dar ${missing} rakto ${noun} (${count}/${total}).`,
+                'warning'
+              );
+              promptCooldown = settings.promptCooldown;
+              break;
+            }
+          }
+        }
+      },
+
+      renderUnderPlayer(ctx, context) {
+        const t = context.game.elapsedVisualTime;
+        const keys = context.config.KEY_PIECES || [];
+        const gates = context.config.LOCKED_GATES || [];
+        const total = getTotalKeys(context.config);
+        const count = collectedIds.size;
+
+        // 1. Švytinčios paslėptos rakto dalys
+        for (const k of keys) {
+          if (collectedIds.has(k.id)) continue;
+
+          const bob = Math.sin(t * 3.1 + k.x * 0.02) * 3.2;
+          const pulse = 0.5 + 0.5 * Math.sin(t * 3.8 + k.y * 0.02);
+
+          ctx.save();
+          ctx.translate(k.x, k.y);
+
+          // Šilta auksinė šviesos aura
+          const aura = ctx.createRadialGradient(0, bob, 3, 0, bob, 34);
+          aura.addColorStop(0, `rgba(255, 224, 118, ${0.55 + pulse * 0.25})`);
+          aura.addColorStop(0.55, 'rgba(246, 194, 72, 0.22)');
+          aura.addColorStop(1, 'rgba(246, 194, 72, 0)');
+          ctx.fillStyle = aura;
+          ctx.beginPath();
+          ctx.arc(0, bob, 34, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Pulsuojantis šviesos žiedas
+          ctx.strokeStyle = `rgba(255, 224, 128, ${0.42 + pulse * 0.38})`;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(0, bob, 16 + pulse * 4, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Šešėlis ant sniego
+          ctx.fillStyle = 'rgba(4, 10, 18, 0.36)';
+          ctx.beginPath();
+          ctx.ellipse(0, 12, 11, 4.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Auksinė rakto dalis (žiedas + danteliai)
+          ctx.save();
+          ctx.translate(0, bob);
+          ctx.rotate(-0.45 + Math.sin(t * 2 + k.x) * 0.08);
+
+          ctx.strokeStyle = '#ffdf78';
+          ctx.fillStyle = '#d99a26';
+          ctx.lineWidth = 2.6;
+
+          // Rakto galvutė (žiedas)
+          ctx.beginPath();
+          ctx.arc(-7, 0, 5.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#182b3f';
+          ctx.beginPath();
+          ctx.arc(-7, 0, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Kotelis ir danteliai
+          ctx.fillStyle = '#ffdf78';
+          ctx.fillRect(-1.5, -2, 14, 4);
+          ctx.fillRect(6, 2, 2.8, 4.5);
+          ctx.fillRect(10.2, 2, 2.8, 3.2);
+          ctx.restore();
+
+          // Aiškus užrašas
+          ctx.font = '700 9.5px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'top';
+          ctx.fillStyle = 'rgba(10, 18, 28, 0.65)';
+          ctx.fillText('🗝 RAKTO DALIS', 1, 19);
+          ctx.fillStyle = '#ffe28a';
+          ctx.fillText('🗝 RAKTO DALIS', 0, 18);
+
+          ctx.restore();
+        }
+
+        // 2. Užrakinti / atrakinti Grinčo olos vartai
+        for (const gate of gates) {
+          const isVertical = gate.orientation === 'vertical';
+          const cx = gate.x + gate.w / 2;
+          const cy = gate.y + gate.h / 2;
+
+          ctx.save();
+
+          if (!unlocked) {
+            // Šešėlis po užrakintais vartais
+            ctx.fillStyle = 'rgba(4, 10, 18, 0.5)';
+            ctx.fillRect(gate.x + 4, gate.y + 5, gate.w, gate.h);
+
+            // Tamsaus metalo ir šerkšno vartų rėmas
+            ctx.fillStyle = '#24313f';
+            ctx.fillRect(gate.x, gate.y, gate.w, gate.h);
+            ctx.strokeStyle = '#8ecae6';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(gate.x, gate.y, gate.w, gate.h);
+
+            // Grotos
+            ctx.strokeStyle = '#607a94';
+            ctx.lineWidth = 3;
+            if (isVertical) {
+              for (let by = gate.y + 14; by < gate.y + gate.h - 10; by += 18) {
+                ctx.beginPath();
+                ctx.moveTo(gate.x + 4, by);
+                ctx.lineTo(gate.x + gate.w - 4, by);
+                ctx.stroke();
+              }
+              ctx.strokeStyle = '#c4e6f7';
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.moveTo(cx, gate.y + 4);
+              ctx.lineTo(cx, gate.y + gate.h - 4);
+              ctx.stroke();
+            } else {
+              for (let bx = gate.x + 14; bx < gate.x + gate.w - 10; bx += 18) {
+                ctx.beginPath();
+                ctx.moveTo(bx, gate.y + 4);
+                ctx.lineTo(bx, gate.y + gate.h - 4);
+                ctx.stroke();
+              }
+              ctx.strokeStyle = '#c4e6f7';
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.moveTo(gate.x + 4, cy);
+              ctx.lineTo(gate.x + gate.w - 4, cy);
+              ctx.stroke();
+            }
+
+            // Auksinės spynos emblema vartų centre
+            ctx.fillStyle = '#182430';
+            ctx.beginPath();
+            ctx.arc(cx, cy, 14, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#f6c85f';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            ctx.fillStyle = '#ffdf78';
+            ctx.font = '800 12px system-ui, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('🔒', cx, cy + 0.5);
+
+            // Užrašas su rakto dalių skaitikliu
+            const labelY = isVertical ? gate.y - 12 : gate.y - 11;
+            ctx.font = '700 10px system-ui, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = 'rgba(8, 16, 26, 0.72)';
+            ctx.fillText(`VARTAI (${count}/${total})`, cx + 1, labelY + 1);
+            ctx.fillStyle = '#ffd978';
+            ctx.fillText(`VARTAI (${count}/${total})`, cx, labelY);
+          } else {
+            // Atrakinti vartai – atviras praėjimas su šoninėmis kolonomis ir žaliu švytėjimu
+            ctx.fillStyle = 'rgba(114, 224, 152, 0.14)';
+            ctx.fillRect(gate.x, gate.y, gate.w, gate.h);
+
+            ctx.fillStyle = '#2d4456';
+            ctx.strokeStyle = '#8cf0ac';
+            ctx.lineWidth = 1.8;
+            if (isVertical) {
+              ctx.fillRect(gate.x, gate.y, gate.w, 16);
+              ctx.strokeRect(gate.x, gate.y, gate.w, 16);
+              ctx.fillRect(gate.x, gate.y + gate.h - 16, gate.w, 16);
+              ctx.strokeRect(gate.x, gate.y + gate.h - 16, gate.w, 16);
+            } else {
+              ctx.fillRect(gate.x, gate.y, 16, gate.h);
+              ctx.strokeRect(gate.x, gate.y, 16, gate.h);
+              ctx.fillRect(gate.x + gate.w - 16, gate.y, 16, gate.h);
+              ctx.strokeRect(gate.x + gate.w - 16, gate.y, 16, gate.h);
+            }
+
+            const labelY = isVertical ? gate.y - 12 : gate.y - 11;
+            ctx.font = '700 10px system-ui, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = '#8cf0ac';
+            ctx.fillText('🔓 ATRAKINTA', cx, labelY);
+          }
+
+          ctx.restore();
+        }
+      },
+    };
+  }
+
+  /**
    * Užregistruoja visus šiuo metu įgyvendintus Grinčo trukdžius.
    * Kiekvienas naujas trukdis pridedamas čia vienu `manager.register(...)` skambučiu.
    */
@@ -1436,6 +1760,7 @@
     manager.register(createIciclesSabotage());
     manager.register(createCoalRainSabotage());
     manager.register(createInvertedSignsSabotage());
+    manager.register(createLockedGateSabotage());
   }
 
   StolenStar.SabotageManager = SabotageManager;
