@@ -65,8 +65,8 @@ Taip pat gali tiesiog du kartus spustelėti `index.html` failą ir atidaryti jį
 - **Šukės ir iliustruotos istorijos kortelės:** `js/config.js` paruošta pilna **12 šukių** struktūra, o žemėlapyje MVP testavimui aktyvuotos **4 šukės**. Paėmus šukę pristabdomas laikmatis, atidaroma iliustruota kortelė su *typewriter* efektu ir teksto garseliu, o trumpas įkaltis išsaugomas dešinėje skiltyje *📜 50 metų paslaptis* (galima bet kada atsidaryti iš naujo).
 - **Pergalės, pralaimėjimo ir *restart* būsenos**, taip pat kompaktiški MVP testavimo mygtukai dešinės juostos apačioje (`-1 ❄ žala`, `Laikas → 00:05`), kad būtų galima iškart patikrinti žalos, *checkpoint* laiko atsukimo ir pabaigos mechanikas dar nesant Grinčo trukdžiams.
 
-### Grinčo trukdžių būsena (0 / 21)
+### Grinčo trukdžių būsena (1 / 21)
 Modulis `js/sabotage.js` paruoštas kasdieniam trukdžių registravimui po vieną *commit*'ą:
-- [ ] **1 trukdis (gr. 2 d.)** – Klampios pusnys *(dar neįgyvendinta)*
+- [x] **1 trukdis (gr. 2 d.)** – Klampios pusnys: 5 pusnių zonos ant kelių, veikėjas jose juda 50% greičiu (HUD apačioje rodo „Greitis: 50% • ❄ Klampi pusnis“)
 - [ ] **2 trukdis (gr. 3 d.)** – Varvekliai *(dar neįgyvendinta)*
 - [ ] **3–21 trukdžiai (gr. 4–22 d.)** – Planuojami vėlesniuose etapuose

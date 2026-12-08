@@ -209,6 +209,9 @@
       this.ctx = this.canvas.getContext('2d');
       this.audio = new StolenStar.AudioManager();
       this.sabotageManager = new StolenStar.SabotageManager();
+      if (typeof StolenStar.registerSabotages === 'function') {
+        StolenStar.registerSabotages(this.sabotageManager);
+      }
 
       // DOM elementų nuorodos
       this.ui = {
@@ -904,7 +907,17 @@
         ? formatCountdown(cp.savedRemainingTime)
         : '60:00';
       this.ui.checkpointLabel.textContent = `Kontrolinis taškas: ${cp.name} (${cpTime})`;
-      this.ui.speedLabel.textContent = `Greitis: ${Math.round(this.currentSpeedMultiplier * 100)}%`;
+      const statuses = [];
+      const sctx = this.getSabotageContext();
+      this.sabotageManager.getActiveSabotages().forEach((sab) => {
+        if (typeof sab.getStatusLabel === 'function') {
+          const label = sab.getStatusLabel(sctx);
+          if (label) statuses.push(label);
+        }
+      });
+      const pct = Math.round(this.currentSpeedMultiplier * 100);
+      this.ui.speedLabel.textContent = `Greitis: ${pct}%` + (statuses.length ? ` • ❄ ${statuses.join(', ')}` : '');
+      this.ui.speedLabel.classList.toggle('is-slowed', statuses.length > 0 || pct < 100);
     }
 
     renderSidebarSabotages() {

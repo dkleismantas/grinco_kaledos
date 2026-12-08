@@ -926,3 +926,9 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+#hud-speed-label.is-slowed {
+  color: #bfe9ff;
+  font-weight: 700;
+  text-shadow: 0 0 8px rgba(140, 210, 255, 0.8);
+}

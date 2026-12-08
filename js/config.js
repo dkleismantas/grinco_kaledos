@@ -40,6 +40,16 @@
     // Typewriter greitis (ms vienam simboliui)
     TYPEWRITER_CHAR_MS: 22,
 
+    // 1 trukdis – Klampios pusnys (speedMultiplier = SNOWDRIFT_SPEED_MULTIPLIER, kol veikėjas pusnyje)
+    SNOWDRIFT_SPEED_MULTIPLIER: 0.5,
+    SNOWDRIFTS: [
+      { id: 'drift-yard-path', x: 725, y: 1098, rx: 95, ry: 56, label: 'Kelias nuo dirbtuvių' },
+      { id: 'drift-lake-road', x: 1335, y: 1105, rx: 100, ry: 54, label: 'Ežero kelias' },
+      { id: 'drift-forest-trail', x: 405, y: 745, rx: 82, ry: 58, label: 'Miško takas' },
+      { id: 'drift-bridge-approach', x: 610, y: 505, rx: 88, ry: 50, label: 'Takas į tiltą' },
+      { id: 'drift-cave-mouth', x: 1710, y: 528, rx: 82, ry: 46, label: 'Olos prieiga' },
+    ],
+
     // 5 šiaurės zonos pagal GAME_SPEC.md
     ZONES: [
       {
