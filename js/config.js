@@ -103,6 +103,26 @@
       },
     ],
 
+    // 3 trukdis – Anglių lietus (skriejančios anglys su juodais dūmais, aptemdančiais matomumą)
+    COAL_RAIN_SETTINGS: {
+      warningDuration: 1.05, // Įspėjamojo taikinio trukmė (s)
+      flightDuration: 0.34, // Anglies skrydžio / kritimo trukmė (s)
+      smokeCloudDuration: 1.35, // Vietinių dūmų ir anglių šukių trukmė (s)
+      blastRadius: 48, // Atstumas nuo smūgio, kuriame dūmai aptemdo matomumą
+      blindDuration: 4.8, // Ekrano aptemimo trukmė (s)
+      blindFadeIn: 0.32, // Švelnus dūmų atsiradimas (s)
+      blindFadeOut: 1.2, // Švelnus dūmų išsisklaidymas (s)
+      blindCooldown: 1.8, // Apsauginis tarpas po aptemimo pabaigos (s)
+      nearPlayerChance: 0.25, // ~25% krenta netoli veikėjo, ~75% atsitiktinai per zoną / žemėlapį
+      nearPlayerMinDist: 42, // Saugus minimalus atstumas nuo stovinčio veikėjo
+      nearPlayerMaxDist: 125,
+      salvoIntervalMin: 3.4,
+      salvoIntervalMax: 5.0,
+      salvoCountMin: 3,
+      salvoCountMax: 4,
+      safeCheckpointRadius: 85, // Apsauginė zona aplink kontrolinius taškus
+    },
+
     // 5 šiaurės zonos pagal GAME_SPEC.md
     ZONES: [
       {

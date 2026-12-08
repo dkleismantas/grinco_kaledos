@@ -5,10 +5,11 @@
  * (gruodžio 2–22 d.) nekeičiant pagrindinio judėjimo ar žaidimo ciklo kodo.
  *
  * MVP būsena:
- * - Įgyvendintas 1-asis trukdis „Klampios pusnys“ ir 2-asis trukdis „Varvekliai“
- *   (registruojami per `registerSabotages`). 3–21 trukdžiai dar neįgyvendinti.
+ * - Įgyvendinti 1-asis („Klampios pusnys“), 2-asis („Varvekliai“) ir 3-iasis
+ *   („Anglių lietus“) trukdžiai (registruojami per `registerSabotages`). 4–21 trukdžiai dar neįgyvendinti.
  * - `computeSpeedMultiplier(context)` grąžina 1.0, kol veikėjas nestovi pusnyje.
- * - Neprivalomas `getStatusLabel(context)` leidžia trukdžiui parodyti būseną HUD.
+ * - Neprivalomi `getStatusLabel(context)` ir `renderScreenOverlay(ctx, context)` leidžia
+ *   trukdžiams parodyti HUD būseną bei ekrano erdvės efektus (pvz., dūmų aptemimą).
  *
  * Būsimo trukdžio registracijos šablonas:
  *
@@ -152,6 +153,17 @@
       for (const sabotage of this.sabotages) {
         if (sabotage.enabled && typeof sabotage.renderOverPlayer === 'function') {
           sabotage.renderOverPlayer(ctx, context);
+        }
+      }
+    }
+
+    /**
+     * Piešia ekrano erdvės sabotažo efektus (pvz., dūmų aptemimą, pūgą).
+     */
+    renderScreenOverlay(ctx, context) {
+      for (const sabotage of this.sabotages) {
+        if (sabotage.enabled && typeof sabotage.renderScreenOverlay === 'function') {
+          sabotage.renderScreenOverlay(ctx, context);
         }
       }
     }
@@ -653,12 +665,461 @@
   }
 
   /**
+   * 3 trukdis (gr. 4 d.) – Anglių lietus.
+   * Grinčas periodiškai mėto anglis su įspėjamuoju taikiniu. Angliai sudužus šalia
+   * veikėjo, pakyla juodi dūmai ir kelioms sekundėms švelniai aptemdo matomumą.
+   */
+  function createCoalRainSabotage() {
+    let coals = [];
+    let salvoTimer = 1.6;
+    let blindTimer = 0;
+    let blindDuration = 3.0;
+    let blindCooldownTimer = 0;
+
+    function randRange(min, max) {
+      return min + Math.random() * (max - min);
+    }
+
+    function isNearCheckpoint(x, y, checkpoints, safeRadius) {
+      for (const cp of checkpoints) {
+        if (Math.hypot(x - cp.x, y - cp.y) < safeRadius) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function pickCoalTarget(context) {
+      const config = context.config;
+      const player = context.player;
+      const obstacles = config.OBSTACLES || [];
+      const checkpoints = config.CHECKPOINTS || [];
+      const settings = config.COAL_RAIN_SETTINGS || {};
+      const safeRadius = settings.safeCheckpointRadius || 85;
+      const worldW = config.WORLD_WIDTH || 2200;
+      const worldH = config.WORLD_HEIGHT || 1450;
+      const nearChance = typeof settings.nearPlayerChance === 'number' ? settings.nearPlayerChance : 0.25;
+      const minDist = settings.nearPlayerMinDist || 42;
+      const maxDist = settings.nearPlayerMaxDist || 125;
+
+      const aimNearPlayer = Math.random() < nearChance;
+      const zoneBounds = context.currentZone && context.currentZone.bounds;
+
+      for (let attempt = 0; attempt < 12; attempt++) {
+        let tx;
+        let ty;
+
+        if (aimNearPlayer) {
+          // ~25% atvejų – netoli veikėjo, bet su saugiu minimaliu atstumu
+          const angle = randRange(0, Math.PI * 2);
+          const dist = randRange(minDist, maxDist);
+          tx = Math.max(60, Math.min(worldW - 60, player.x + Math.cos(angle) * dist));
+          ty = Math.max(60, Math.min(worldH - 60, player.y + Math.sin(angle) * dist));
+        } else if (zoneBounds && Math.random() < 0.75) {
+          // ~75% atvejų – atsitiktinai dabartinėje zonoje arba aplinkiniame žemėlapyje
+          const pad = 45;
+          tx = randRange(zoneBounds.x + pad, zoneBounds.x + zoneBounds.w - pad);
+          ty = randRange(zoneBounds.y + pad, zoneBounds.y + zoneBounds.h - pad);
+        } else {
+          // Atsitiktinai matomoje kameros srityje / žemėlapyje
+          const cam = context.camera || { x: 0, y: 0, w: 960, h: 540 };
+          tx = Math.max(60, Math.min(worldW - 60, randRange(cam.x + 50, cam.x + (cam.w || 960) - 50)));
+          ty = Math.max(60, Math.min(worldH - 60, randRange(cam.y + 50, cam.y + (cam.h || 540) - 50)));
+        }
+
+        if (
+          !isNearCheckpoint(tx, ty, checkpoints, safeRadius) &&
+          isPointClearOfObstacles(tx, ty, obstacles, 14)
+        ) {
+          return { x: tx, y: ty };
+        }
+      }
+      return null;
+    }
+
+    function createCoalBurst(x, y) {
+      const shards = [];
+      for (let i = 0; i < 9; i++) {
+        const angle = (Math.PI * 2 * i) / 9 + randRange(-0.25, 0.25);
+        const speed = randRange(38, 118);
+        shards.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - randRange(22, 60),
+          size: randRange(3, 5.8),
+          rot: randRange(0, Math.PI * 2),
+          vrot: randRange(-8, 8),
+          isEmber: i % 4 === 0,
+        });
+      }
+
+      const puffs = [];
+      for (let i = 0; i < 7; i++) {
+        const angle = (Math.PI * 2 * i) / 7 + randRange(-0.3, 0.3);
+        const dist = randRange(4, 24);
+        puffs.push({
+          x: x + Math.cos(angle) * dist,
+          y: y + Math.sin(angle) * dist * 0.7,
+          vx: Math.cos(angle) * randRange(12, 34),
+          vy: -randRange(18, 42),
+          r: randRange(14, 24),
+          grow: randRange(24, 42),
+          shade: Math.round(randRange(14, 34)),
+        });
+      }
+
+      return { shards, puffs };
+    }
+
+    return {
+      id: 'grinch-03-coal-rain',
+      day: 4,
+      name: 'Anglių lietus',
+      shortDescription: 'Grinčas mėto anglis – sudužusios jos kelia juodus dūmus, trumpam aptemdančius matomumą.',
+      enabled: true,
+
+      init() {
+        coals = [];
+        salvoTimer = 1.6;
+        blindTimer = 0;
+        blindCooldownTimer = 0;
+      },
+
+      reset() {
+        coals = [];
+        salvoTimer = 1.8;
+        blindTimer = 0;
+        blindCooldownTimer = 0;
+      },
+
+      update(dt, context) {
+        const settings = context.config.COAL_RAIN_SETTINGS || {
+          warningDuration: 1.05,
+          flightDuration: 0.34,
+          smokeCloudDuration: 1.35,
+          blastRadius: 48,
+          blindDuration: 4.8,
+          blindFadeIn: 0.32,
+          blindFadeOut: 1.2,
+          blindCooldown: 1.8,
+          salvoIntervalMin: 3.4,
+          salvoIntervalMax: 5.0,
+          salvoCountMin: 3,
+          salvoCountMax: 4,
+          safeCheckpointRadius: 85,
+        };
+        const player = context.player;
+        const checkpoints = context.config.CHECKPOINTS || [];
+
+        if (blindTimer > 0) {
+          blindTimer = Math.max(0, blindTimer - dt);
+        }
+        if (blindCooldownTimer > 0) {
+          blindCooldownTimer = Math.max(0, blindCooldownTimer - dt);
+        }
+
+        // Kontroliniuose taškuose naujų anglių salvės nemetame
+        const onSafeCheckpoint = isNearCheckpoint(
+          player.x,
+          player.y,
+          checkpoints,
+          settings.safeCheckpointRadius
+        );
+
+        if (!onSafeCheckpoint) {
+          salvoTimer -= dt;
+          if (salvoTimer <= 0) {
+            const count = Math.round(randRange(settings.salvoCountMin, settings.salvoCountMax));
+            for (let i = 0; i < count; i++) {
+              const target = pickCoalTarget(context);
+              if (!target) continue;
+              coals.push({
+                x: target.x,
+                y: target.y,
+                startOffsetX: randRange(90, 155) * (Math.random() < 0.5 ? 1 : -1),
+                startOffsetY: -randRange(210, 265),
+                phase: 'warning', // 'warning' -> 'falling' -> 'burst'
+                timer: -i * 0.16, // nedidelis išskaidymas salvėje
+                warningDuration: settings.warningDuration,
+                flightDuration: settings.flightDuration,
+                smokeCloudDuration: settings.smokeCloudDuration,
+                blastRadius: settings.blastRadius,
+                spin: randRange(0, Math.PI * 2),
+                burst: null,
+              });
+            }
+            salvoTimer = randRange(settings.salvoIntervalMin, settings.salvoIntervalMax);
+          }
+        }
+
+        // Atnaujiname skriejančias anglis, šukes ir dūmų kamuolius
+        for (let i = coals.length - 1; i >= 0; i--) {
+          const c = coals[i];
+          c.timer += dt;
+          if (c.timer < 0) continue;
+
+          if (c.phase === 'warning') {
+            if (c.timer >= c.warningDuration) {
+              c.phase = 'falling';
+              c.timer = 0;
+            }
+          } else if (c.phase === 'falling') {
+            c.spin += dt * 11;
+            if (c.timer >= c.flightDuration) {
+              c.phase = 'burst';
+              c.timer = 0;
+              c.burst = createCoalBurst(c.x, c.y);
+
+              // Jei anglis pataiko į veikėją arba sudūžta visai šalia jo – aptemsta matomumas
+              const dist = Math.hypot(player.x - c.x, player.y - c.y);
+              if (
+                dist <= c.blastRadius + player.radius * 0.5 &&
+                blindTimer <= 0 &&
+                blindCooldownTimer <= 0
+              ) {
+                blindDuration = settings.blindDuration;
+                blindTimer = settings.blindDuration;
+                blindCooldownTimer = settings.blindDuration + settings.blindCooldown;
+                context.showToast('Anglių dūmai! Matomumas kelioms sekundėms apribotas.', 'warning');
+              }
+            }
+          } else if (c.phase === 'burst') {
+            if (c.burst) {
+              for (const s of c.burst.shards) {
+                s.x += s.vx * dt;
+                s.y += s.vy * dt;
+                s.vy += 200 * dt;
+                s.rot += s.vrot * dt;
+              }
+              for (const p of c.burst.puffs) {
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                p.r += p.grow * dt;
+              }
+            }
+            if (c.timer >= c.smokeCloudDuration) {
+              coals.splice(i, 1);
+            }
+          }
+        }
+      },
+
+      getStatusLabel() {
+        return blindTimer > 0 ? 'Anglių dūmai (matomumas apribotas)' : null;
+      },
+
+      renderUnderPlayer(ctx, context) {
+        const t = context.game.elapsedVisualTime;
+
+        for (const c of coals) {
+          if (c.timer < 0) continue;
+
+          ctx.save();
+          ctx.translate(c.x, c.y);
+
+          if (c.phase === 'warning') {
+            const p = Math.min(1, c.timer / c.warningDuration);
+            const pulse = 0.5 + 0.5 * Math.sin(t * 14 + c.x);
+
+            // Augantis suodžių šešėlis
+            ctx.fillStyle = `rgba(12, 10, 12, ${0.18 + p * 0.34})`;
+            ctx.beginPath();
+            ctx.ellipse(0, 3, c.blastRadius * (0.35 + p * 0.52), c.blastRadius * (0.22 + p * 0.32), 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Išorinis oranžinis-anglies įspėjamasis žiedas
+            ctx.setLineDash([7, 6]);
+            ctx.strokeStyle = `rgba(255, 146, 72, ${0.48 + p * 0.42})`;
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.arc(0, 0, c.blastRadius * 0.85, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Siaurėjantis vidinis taikinys
+            const innerR = Math.max(4, c.blastRadius * 0.85 * (1 - p * 0.86));
+            ctx.strokeStyle = `rgba(255, 198, 122, ${0.45 + pulse * 0.4})`;
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.arc(0, 0, innerR, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // Žėruojantis centras
+            ctx.fillStyle = `rgba(255, 130, 62, ${0.6 + p * 0.35})`;
+            ctx.beginPath();
+            ctx.arc(0, 0, 3.2, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (c.phase === 'falling') {
+            ctx.fillStyle = 'rgba(10, 8, 10, 0.54)';
+            ctx.beginPath();
+            ctx.ellipse(0, 3, c.blastRadius * 0.72, c.blastRadius * 0.44, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = 'rgba(255, 132, 64, 0.85)';
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.arc(0, 0, c.blastRadius * 0.85, 0, Math.PI * 2);
+            ctx.stroke();
+          } else if (c.phase === 'burst') {
+            const p = Math.min(1, c.timer / c.smokeCloudDuration);
+            const alpha = Math.max(0, 1 - p);
+
+            // Suodžių dėmė sniege po smūgio
+            ctx.fillStyle = `rgba(14, 15, 18, ${alpha * 0.45})`;
+            ctx.beginPath();
+            ctx.ellipse(0, 2, c.blastRadius * 0.65, c.blastRadius * 0.42, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          ctx.restore();
+        }
+      },
+
+      renderOverPlayer(ctx) {
+        for (const c of coals) {
+          if (c.timer < 0) continue;
+
+          if (c.phase === 'falling') {
+            const p = Math.min(1, c.timer / c.flightDuration);
+            // Skriejimo lankas į taikinį
+            const curX = c.x + c.startOffsetX * (1 - p);
+            const curY = c.y + c.startOffsetY * (1 - p) - Math.sin(p * Math.PI) * 34;
+
+            ctx.save();
+            // Dūmų ir žarijų šleifas už skriejančios anglies
+            const trailX = curX + c.startOffsetX * 0.22;
+            const trailY = curY + c.startOffsetY * 0.22;
+            const trail = ctx.createLinearGradient(trailX, trailY, curX, curY);
+            trail.addColorStop(0, 'rgba(30, 28, 30, 0)');
+            trail.addColorStop(0.65, 'rgba(42, 36, 36, 0.55)');
+            trail.addColorStop(1, 'rgba(255, 138, 66, 0.72)');
+            ctx.strokeStyle = trail;
+            ctx.lineWidth = 7;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(trailX, trailY);
+            ctx.lineTo(curX, curY);
+            ctx.stroke();
+
+            // Netaisyklingas anglies gabalas
+            ctx.translate(curX, curY);
+            ctx.rotate(c.spin);
+            ctx.fillStyle = '#1d1e22';
+            ctx.beginPath();
+            ctx.moveTo(-10, -4);
+            ctx.lineTo(-4, -11);
+            ctx.lineTo(8, -8);
+            ctx.lineTo(11, 3);
+            ctx.lineTo(3, 10);
+            ctx.lineTo(-8, 7);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.strokeStyle = '#ff8a42';
+            ctx.lineWidth = 1.6;
+            ctx.stroke();
+
+            // Smulkus žarijos taškelis
+            ctx.fillStyle = '#ffbc6b';
+            ctx.beginPath();
+            ctx.arc(2, -2, 2.4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          } else if (c.phase === 'burst' && c.burst) {
+            const p = Math.min(1, c.timer / c.smokeCloudDuration);
+            const smokeAlpha = Math.max(0, 1 - p * p);
+            const shardAlpha = Math.max(0, 1 - p * 1.35);
+
+            // Juodų dūmų kamuoliai
+            ctx.save();
+            for (const puff of c.burst.puffs) {
+              const grad = ctx.createRadialGradient(puff.x, puff.y, 2, puff.x, puff.y, puff.r);
+              grad.addColorStop(0, `rgba(${puff.shade}, ${puff.shade}, ${puff.shade + 4}, ${smokeAlpha * 0.76})`);
+              grad.addColorStop(0.65, `rgba(${puff.shade}, ${puff.shade}, ${puff.shade + 4}, ${smokeAlpha * 0.42})`);
+              grad.addColorStop(1, 'rgba(10, 10, 12, 0)');
+              ctx.fillStyle = grad;
+              ctx.beginPath();
+              ctx.arc(puff.x, puff.y, puff.r, 0, Math.PI * 2);
+              ctx.fill();
+            }
+
+            // Anglių šukės ir žarijos
+            if (shardAlpha > 0) {
+              for (const s of c.burst.shards) {
+                ctx.save();
+                ctx.translate(s.x, s.y);
+                ctx.rotate(s.rot);
+                ctx.fillStyle = s.isEmber
+                  ? `rgba(255, 148, 70, ${shardAlpha})`
+                  : `rgba(28, 30, 34, ${shardAlpha * 0.95})`;
+                ctx.fillRect(-s.size * 0.5, -s.size * 0.4, s.size, s.size * 0.8);
+                ctx.restore();
+              }
+            }
+            ctx.restore();
+          }
+        }
+      },
+
+      renderScreenOverlay(ctx, context) {
+        if (blindTimer <= 0) return;
+
+        const settings = context.config.COAL_RAIN_SETTINGS || {};
+        const fadeInTime = settings.blindFadeIn || 0.28;
+        const fadeOutTime = settings.blindFadeOut || 0.9;
+        const elapsed = blindDuration - blindTimer;
+
+        const inFactor = Math.min(1, Math.max(0, elapsed / fadeInTime));
+        const outFactor = Math.min(1, Math.max(0, blindTimer / fadeOutTime));
+        const raw = Math.min(inFactor, outFactor);
+        // Smoothstep švelniam atsiradimui ir išsisklaidymui be mirksėjimo
+        const intensity = raw * raw * (3 - 2 * raw);
+
+        const w = ctx.canvas.width;
+        const h = ctx.canvas.height;
+        const px = context.player.x - context.camera.x;
+        const py = context.player.y - context.camera.y;
+        const t = context.game.elapsedVisualTime;
+
+        ctx.save();
+
+        // Pagrindinė tirštų juodų dūmų uždanga su mažu žibinto prošvaisčiu aplink elfą
+        const veil = ctx.createRadialGradient(px, py, 46, px, py, Math.max(w, h) * 0.42);
+        veil.addColorStop(0, `rgba(12, 13, 17, ${0.34 * intensity})`);
+        veil.addColorStop(0.28, `rgba(10, 11, 15, ${0.84 * intensity})`);
+        veil.addColorStop(0.62, `rgba(7, 8, 11, ${0.94 * intensity})`);
+        veil.addColorStop(1, `rgba(5, 6, 9, ${0.97 * intensity})`);
+        ctx.fillStyle = veil;
+        ctx.fillRect(0, 0, w, h);
+
+        // Lėtai plaukiantys juodų dūmų sūkuriai per ekraną
+        for (let i = 0; i < 7; i++) {
+          const cx = ((i * 211 + t * (16 + i * 3)) % (w + 260)) - 130;
+          const cy = ((i * 137 + Math.sin(t * 0.9 + i) * 38) % h + h) % h;
+          const r = 135 + (i % 3) * 45;
+          const puff = ctx.createRadialGradient(cx, cy, 10, cx, cy, r);
+          puff.addColorStop(0, `rgba(24, 26, 32, ${0.42 * intensity})`);
+          puff.addColorStop(1, 'rgba(10, 11, 14, 0)');
+          ctx.fillStyle = puff;
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.restore();
+      },
+    };
+  }
+
+  /**
    * Užregistruoja visus šiuo metu įgyvendintus Grinčo trukdžius.
    * Kiekvienas naujas trukdis pridedamas čia vienu `manager.register(...)` skambučiu.
    */
   function registerSabotages(manager) {
     manager.register(createSnowdriftsSabotage());
     manager.register(createIciclesSabotage());
+    manager.register(createCoalRainSabotage());
   }
 
   StolenStar.SabotageManager = SabotageManager;

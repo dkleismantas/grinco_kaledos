@@ -1026,9 +1026,10 @@
 
       ctx.restore();
 
-      // Ekrano erdvės efektai (snigimas, vinjetė, mini žemėlapis)
+      // Ekrano erdvės efektai (snigimas, vinjetė, sabotažo ekrano efektai, mini žemėlapis)
       this.renderSnowfall(ctx);
       this.renderVignette(ctx);
+      this.sabotageManager.renderScreenOverlay(ctx, sabotageContext);
       this.renderMinimap(ctx);
     }
 
