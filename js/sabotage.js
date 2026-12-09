@@ -5,9 +5,9 @@
  * (gruodžio 2–22 d.) nekeičiant pagrindinio judėjimo ar žaidimo ciklo kodo.
  *
  * MVP būsena:
- * - Įgyvendinti 1–6 Grinčo trukdžiai: „Klampios pusnys“, „Varvekliai“, „Anglių lietus“,
- *   „Apversti ženklai“, „Užrakinti vartai ir 3 rakto dalys“ bei „Žali pėdsakai ant ledo“
- *   (registruojami per `registerSabotages`). 7–21 trukdžiai dar neįgyvendinti.
+ * - Įgyvendinti 1–7 Grinčo trukdžiai: „Klampios pusnys“, „Varvekliai“, „Anglių lietus“,
+ *   „Apversti ženklai“, „Užrakinti vartai ir 3 rakto dalys“, „Žali pėdsakai ant ledo“
+ *   ir „Sumaišytos šukės“ (registruojami per `registerSabotages`). 8–21 trukdžiai dar neįgyvendinti.
  * - `computeSpeedMultiplier(context)` grąžina 1.0, kol veikėjas nestovi pusnyje.
  * - Neprivalomi `getStatusLabel`, `transformInput`, `getExtraObstacles` ir
  *   `renderScreenOverlay` leidžia trukdžiams keisti valdymą, kliūtis, HUD ir ekrano efektus.
@@ -2078,6 +2078,346 @@
   }
 
   /**
+   * 7 trukdis (gr. 8 d.) – Sumaišytos šukės.
+   * Žemėlapyje padėtos kelios netikros šukės, iš pirmo žvilgsnio panašios į tikrąsias.
+   * Paimta netikra šukė neprisiskaičiuoja prie tikrųjų šukių, pavirsta anglies liekana
+   * ir šalia palieka raštelį su užuomina apie įvykius prieš 50 metų.
+   */
+  function createFakeShardsSabotage() {
+    let triggeredIds = new Set();
+    let puffParticles = [];
+    let activeNote = null;
+    let activeNoteTimer = 0;
+    let statusTimer = 0;
+    let nearbyNote = null;
+
+    function spawnTransformPuff(x, y) {
+      for (let i = 0; i < 10; i++) {
+        const ang = (Math.PI * 2 * i) / 10 + (Math.random() - 0.5) * 0.35;
+        const spd = 24 + Math.random() * 68;
+        puffParticles.push({
+          x,
+          y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 18,
+          r: 5 + Math.random() * 9,
+          life: 0.75 + Math.random() * 0.35,
+          maxLife: 1.1,
+          isEmber: i % 3 === 0,
+        });
+      }
+    }
+
+    function wrapText(ctx, text, maxWidth) {
+      const words = text.split(' ');
+      const lines = [];
+      let current = '';
+      for (const word of words) {
+        const candidate = current ? `${current} ${word}` : word;
+        if (ctx.measureText(candidate).width <= maxWidth) {
+          current = candidate;
+        } else {
+          if (current) lines.push(current);
+          current = word;
+        }
+      }
+      if (current) lines.push(current);
+      return lines;
+    }
+
+    function drawRoundedBox(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    }
+
+    return {
+      id: 'grinch-07-fake-shards',
+      day: 8,
+      name: 'Sumaišytos šukės',
+      shortDescription: 'Netikros šukės paimtos pavirsta anglimi ir palieka raštelį apie įvykius prieš 50 metų.',
+      enabled: true,
+
+      init() {
+        triggeredIds = new Set();
+        puffParticles = [];
+        activeNote = null;
+        activeNoteTimer = 0;
+        statusTimer = 0;
+        nearbyNote = null;
+      },
+
+      reset(context, reason) {
+        puffParticles = [];
+        activeNote = null;
+        activeNoteTimer = 0;
+        statusTimer = 0;
+        nearbyNote = null;
+        // Checkpoint grąžinimas išsaugo jau atidengtas netikras šukes, o pilnas restart jas atstato
+        if (reason !== 'checkpoint') {
+          triggeredIds = new Set();
+        }
+      },
+
+      update(dt, context) {
+        const settings = context.config.FAKE_SHARD_SETTINGS || {
+          collectRadius: 30,
+          noteReadRadius: 72,
+          noteBannerDuration: 7.5,
+          statusDuration: 4.0,
+        };
+        const fakeShards = context.config.FAKE_SHARDS || [];
+        const player = context.player;
+
+        if (activeNoteTimer > 0) {
+          activeNoteTimer = Math.max(0, activeNoteTimer - dt);
+          if (activeNoteTimer === 0) activeNote = null;
+        }
+        if (statusTimer > 0) {
+          statusTimer = Math.max(0, statusTimer - dt);
+        }
+
+        // Atnaujiname virsmo į anglį dūmų / žarijų daleles
+        for (let i = puffParticles.length - 1; i >= 0; i--) {
+          const p = puffParticles[i];
+          p.life -= dt;
+          if (p.life <= 0) {
+            puffParticles.splice(i, 1);
+            continue;
+          }
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.vy -= 14 * dt;
+          p.r += 10 * dt;
+        }
+
+        nearbyNote = null;
+
+        for (const fs of fakeShards) {
+          const dist = Math.hypot(player.x - fs.x, player.y - fs.y);
+
+          if (!triggeredIds.has(fs.id)) {
+            if (dist <= settings.collectRadius + player.radius * 0.4) {
+              triggeredIds.add(fs.id);
+              activeNote = fs;
+              activeNoteTimer = settings.noteBannerDuration;
+              statusTimer = settings.statusDuration;
+              spawnTransformPuff(fs.x, fs.y);
+
+              if (context.game && context.game.audio && typeof context.game.audio.playTone === 'function') {
+                context.game.audio.playTone(230, 0.12, 'triangle', 0.06, 0);
+                context.game.audio.playTone(155, 0.2, 'sine', 0.055, 0.07);
+              }
+
+              context.showToast(
+                'Netikra šukė! Ji pavirto anglimi – šalia pasirodė raštelis apie įvykius prieš 50 metų.',
+                'warning'
+              );
+            }
+          } else if (dist <= settings.noteReadRadius) {
+            nearbyNote = fs;
+          }
+        }
+      },
+
+      getStatusLabel() {
+        if (statusTimer > 0) return 'Netikra šukė → anglis';
+        if (nearbyNote) return '📜 Raštelis (prieš 50 m.)';
+        return null;
+      },
+
+      renderUnderPlayer(ctx, context) {
+        const fakeShards = context.config.FAKE_SHARDS || [];
+        const t = context.game.elapsedVisualTime;
+
+        for (const fs of fakeShards) {
+          const isTriggered = triggeredIds.has(fs.id);
+
+          ctx.save();
+          ctx.translate(fs.x, fs.y);
+
+          if (!isTriggered) {
+            // Iš pirmo žvilgsnio labai panaši į tikrą šukę, tik su subtiliu žalsvai suodinu blyksniu
+            const bob = Math.sin(t * 3.1 + fs.x * 0.03) * 4;
+            const rot = t * 0.85 + fs.y * 0.01;
+            const pulse = 0.5 + 0.5 * Math.sin(t * 4.2 + fs.x);
+
+            // Švytėjimas
+            const glow = ctx.createRadialGradient(0, bob, 3, 0, bob, 36 + pulse * 7);
+            glow.addColorStop(0, 'rgba(246, 224, 134, 0.6)');
+            glow.addColorStop(0.55, 'rgba(182, 204, 108, 0.2)');
+            glow.addColorStop(1, 'rgba(182, 204, 108, 0)');
+            ctx.fillStyle = glow;
+            ctx.beginPath();
+            ctx.arc(0, bob, 36 + pulse * 7, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 4-kampė žvaigždės šukės forma
+            ctx.save();
+            ctx.translate(0, bob);
+            ctx.rotate(rot);
+            ctx.fillStyle = '#f0cf72';
+            ctx.beginPath();
+            for (let i = 0; i < 8; i++) {
+              const rad = i % 2 === 0 ? 15 : 6;
+              const ang = (Math.PI / 4) * i;
+              const sx = Math.cos(ang) * rad;
+              const sy = Math.sin(ang) * rad;
+              if (i === 0) ctx.moveTo(sx, sy);
+              else ctx.lineTo(sx, sy);
+            }
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.strokeStyle = 'rgba(255, 246, 206, 0.85)';
+            ctx.lineWidth = 1.4;
+            ctx.stroke();
+
+            // Subtilus tamsesnis suodžių taškelis centre (įdėmiai įsižiūrėjus)
+            ctx.fillStyle = 'rgba(54, 64, 52, 0.45)';
+            ctx.beginPath();
+            ctx.arc(0, 0, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          } else {
+            // Virto anglies gabalėliu + suodžių dėme + šalia gulinčiu rašteliu
+            // 1. Suodžių dėmė ant sniego
+            ctx.fillStyle = 'rgba(12, 13, 16, 0.46)';
+            ctx.beginPath();
+            ctx.ellipse(-2, 4, 21, 12, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 2. Anglies gabalas
+            ctx.fillStyle = '#1b1c20';
+            ctx.beginPath();
+            ctx.moveTo(-12, 1);
+            ctx.lineTo(-6, -8);
+            ctx.lineTo(4, -7);
+            ctx.lineTo(9, 1);
+            ctx.lineTo(3, 8);
+            ctx.lineTo(-9, 6);
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = '#474952';
+            ctx.lineWidth = 1.4;
+            ctx.stroke();
+
+            // Žėruojanti smulki žarija anglyje
+            const ember = 0.45 + 0.55 * Math.sin(t * 5 + fs.x);
+            ctx.fillStyle = `rgba(255, 136, 58, ${0.45 + ember * 0.45})`;
+            ctx.beginPath();
+            ctx.arc(-2, -1, 2.1, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 3. Raštelis šalia anglies (kremiškas pergamento lapelis)
+            ctx.save();
+            ctx.translate(20, 2);
+            ctx.rotate(0.16);
+            ctx.fillStyle = '#efe2be';
+            ctx.fillRect(-8, -6, 16, 12);
+            ctx.strokeStyle = '#9c7c48';
+            ctx.lineWidth = 1.2;
+            ctx.strokeRect(-8, -6, 16, 12);
+
+            ctx.strokeStyle = 'rgba(84, 62, 34, 0.65)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(-5, -2);
+            ctx.lineTo(5, -2);
+            ctx.moveTo(-5, 1.5);
+            ctx.lineTo(3.5, 1.5);
+            ctx.stroke();
+            ctx.restore();
+
+            // Mažas užrašas po liekana
+            ctx.font = '700 9.5px system-ui, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'top';
+            ctx.fillStyle = 'rgba(10, 14, 20, 0.68)';
+            ctx.fillText('ANGLIS • 📜 RAŠTELIS', 1, 17);
+            ctx.fillStyle = '#e8d49c';
+            ctx.fillText('ANGLIS • 📜 RAŠTELIS', 0, 16);
+          }
+
+          ctx.restore();
+        }
+      },
+
+      renderOverPlayer(ctx) {
+        if (puffParticles.length === 0) return;
+
+        ctx.save();
+        for (const p of puffParticles) {
+          const alpha = Math.max(0, p.life / p.maxLife);
+          ctx.fillStyle = p.isEmber
+            ? `rgba(255, 146, 68, ${alpha * 0.9})`
+            : `rgba(24, 26, 30, ${alpha * 0.65})`;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.isEmber ? 2.6 : p.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      },
+
+      renderScreenOverlay(ctx) {
+        const displayNote = activeNote || nearbyNote;
+        if (!displayNote) return;
+
+        const alpha =
+          activeNote && activeNoteTimer < 0.8 && !nearbyNote
+            ? Math.max(0, activeNoteTimer / 0.8)
+            : 1;
+
+        const w = ctx.canvas.width;
+        const h = ctx.canvas.height;
+        const boxW = Math.min(470, w - 220);
+        const padX = 16;
+        const padY = 12;
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.font = 'italic 500 13px Georgia, serif';
+        const lines = wrapText(ctx, displayNote.noteText, boxW - padX * 2);
+        const boxH = padY * 2 + 22 + lines.length * 18;
+        const boxX = Math.max(182, (w - boxW) / 2);
+        const boxY = h - boxH - 48;
+
+        // Šiltas pergamento / nakties užrašo skydelis
+        drawRoundedBox(ctx, boxX, boxY, boxW, boxH, 10);
+        ctx.fillStyle = 'rgba(20, 24, 32, 0.92)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(232, 201, 128, 0.72)';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        // Antraštė
+        ctx.font = '700 11px system-ui, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = '#f2d07a';
+        ctx.fillText(`📜 ${displayNote.noteTitle.toUpperCase()} • PRIEŠ 50 METŲ`, boxX + padX, boxY + padY);
+
+        // Tekstas
+        ctx.font = 'italic 500 13px Georgia, serif';
+        ctx.fillStyle = '#f3ebd6';
+        lines.forEach((line, idx) => {
+          ctx.fillText(line, boxX + padX, boxY + padY + 21 + idx * 18);
+        });
+
+        ctx.restore();
+      },
+    };
+  }
+
+  /**
    * Užregistruoja visus šiuo metu įgyvendintus Grinčo trukdžius.
    * Kiekvienas naujas trukdis pridedamas čia vienu `manager.register(...)` skambučiu.
    */
@@ -2088,6 +2428,7 @@
     manager.register(createInvertedSignsSabotage());
     manager.register(createLockedGateSabotage());
     manager.register(createThinIceTracksSabotage());
+    manager.register(createFakeShardsSabotage());
   }
 
   StolenStar.SabotageManager = SabotageManager;

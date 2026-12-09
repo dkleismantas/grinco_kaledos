@@ -6,23 +6,41 @@
 
 ## Kaip paleisti lokaliai
 
-Žaidimas parašytas grynu HTML/CSS/JS be jokių išorinių diegimų ar *build* žingsnių.
+Žaidimas parašytas grynu HTML/CSS/JS be jokių *build* žingsnių.
 
-### 1 būdas (rekomenduojamas): vietinis HTTP serveris
-Repozitorijos šakniniame aplanke paleisk vieną iš komandų:
+### 1 būdas (paprasčiausias): tiesioginis atidarymas
+Du kartus spustelėk `index.html` failą ir atidaryk jį naršyklėje – veikia Windows, macOS ir Linux sistemose be jokių terminalų.
 
-```bash
-# Su Python 3
-python3 -m http.server 8080
+### 2 būdas: vietinis HTTP serveris
+Repozitorijos šakniniame aplanke paleisk vieną iš komandų pagal savo operacinę sistemą:
 
-# ARBA su Node.js
-npx serve .
-```
+#### Windows (PowerShell arba CMD)
+- **Su Node.js (PowerShell):**
+  ```powershell
+  npx.cmd serve .
+  ```
+- **Su Node.js (CMD):**
+  ```bat
+  npx serve .
+  ```
+  *(Pirmą kartą paklaus `Ok to proceed? (y)` – spausk `y`. Naršyklėje atverk **`http://localhost:3000`**.)*
+- **Su Python 3 (PowerShell arba CMD):**
+  ```powershell
+  py -m http.server 8080
+  ```
+  *(Naršyklėje atverk **`http://localhost:8080`**.)*
 
-Tada naršyklėje atverk `http://localhost:8080`.
-
-### 2 būdas: tiesioginis failo atidarymas
-Taip pat gali tiesiog du kartus spustelėti `index.html` failą ir atidaryti jį naršyklėje (moduliai supakuoti į `window.StolenStar` vardų erdvę, todėl veikia ir per `file://`).
+#### macOS / Linux
+- **Su Node.js:**
+  ```bash
+  npx serve .
+  ```
+  *(Naršyklėje atverk **`http://localhost:3000`**.)*
+- **Su Python 3:**
+  ```bash
+  python3 -m http.server 8080
+  ```
+  *(Naršyklėje atverk **`http://localhost:8080`**.)*
 
 ---
 
@@ -32,7 +50,7 @@ Taip pat gali tiesiog du kartus spustelėti `index.html` failą ir atidaryti jį
 | --- | --- |
 | Elfo judėjimas (8 kryptimis) | `W`, `A`, `S`, `D` arba rodyklių klavišai (`↑`, `↓`, `←`, `→`) |
 | Meniu, istorijos kortelės, įkalčių peržiūra | Pelės paspaudimai |
-| Praleisti *typewriter* animaciją | Spustelėti ant istorijos teksto arba mygtuko **„Rodyti visą tekstą“** |
+| Istorijos kortelė: parodyti visą tekstą / tęsti | `Enter` arba `Space` (pirmas paspaudimas – visas tekstas, antras – uždaro kortelę) arba pelė |
 | Garso ir *typewriter* garselio nustatymai | Mygtukai istorijos kortelėje (**Teksto garselis**) ir HUD juostoje (`🔊` / `🔇`) |
 | Pradėti iš naujo | Mygtukas `↺` viršutinėje HUD juostoje arba pabaigos ekranuose |
 
@@ -65,7 +83,7 @@ Taip pat gali tiesiog du kartus spustelėti `index.html` failą ir atidaryti jį
 - **Šukės ir iliustruotos istorijos kortelės:** `js/config.js` paruošta pilna **12 šukių** struktūra, o žemėlapyje MVP testavimui aktyvuotos **4 šukės**. Paėmus šukę pristabdomas laikmatis, atidaroma iliustruota kortelė su *typewriter* efektu ir teksto garseliu, o trumpas įkaltis išsaugomas dešinėje skiltyje *📜 50 metų paslaptis* (galima bet kada atsidaryti iš naujo).
 - **Pergalės, pralaimėjimo ir *restart* būsenos**, taip pat kompaktiški MVP testavimo mygtukai dešinės juostos apačioje (`-1 ❄ žala`, `Laikas → 00:05`), kad būtų galima iškart patikrinti žalos, *checkpoint* laiko atsukimo ir pabaigos mechanikas dar nesant Grinčo trukdžiams.
 
-### Grinčo trukdžių būsena (6 / 21)
+### Grinčo trukdžių būsena (7 / 21)
 Modulis `js/sabotage.js` paruoštas kasdieniam trukdžių registravimui po vieną *commit*'ą:
 - [x] **1 trukdis (gr. 2 d.)** – Klampios pusnys: 5 pusnių zonos ant atvirų kelių ir perėjimų, veikėjas jose juda 50% greičiu (HUD apačioje rodo „Greitis: 50% • ❄ Klampi pusnis“)
 - [x] **2 trukdis (gr. 3 d.)** – Varvekliai: 5 pavojingos zonos prie tarpeklio, skardžio ir olos angų / skliautų; prieš kritimą 1.0 s rodomas įspėjamasis šešėlis / taikinys, pataikymas atima 1 snaigę su 1.2 s apsauga
@@ -73,4 +91,5 @@ Modulis `js/sabotage.js` paruoštas kasdieniam trukdžių registravimui po vien�
 - [x] **4 trukdis (gr. 5 d.)** – Apversti ženklai: 4 apversti kelio ženklai ant sausumos kelių ir sankryžų (be ežero); palietus 5.0 s susikeičia visos judėjimo kryptys (`WASD` ir rodyklės), HUD rodo likusį laiką
 - [x] **5 trukdis (gr. 6 d.)** – Užrakinti vartai ir 3 rakto dalys: Grinčo olos įėjimai užblokuoti užrakintais vartais; surinkus visas 3 švytinčias rakto dalis (`0/3 → 3/3`), vartai atrakina praėjimą
 - [x] **6 trukdis (gr. 7 d.)** – Žali pėdsakai ant ledo: Užšalusio ežero lede saugu eiti tik žaliais Grinčo pėdsakais (vedančiais prie Šukės #2, II/III rakto dalių ir perėjos link olos); nužengus ant trapaus ledo danga įlūžta (-1 snaigė, grąžinimas į saugų krantą, po 5.5 s ledas atsistato)
-- [ ] **7–21 trukdžiai (gr. 8–22 d.)** – Planuojami vėlesniuose etapuose
+- [x] **7 trukdis (gr. 8 d.)** – Sumaišytos šukės: 4 netikros šukės žemėlapyje, kurios paimtos neprisiskaičiuoja prie tikrųjų šukių, pavirsta anglimi ir palieka skaitomą raštelį apie įvykius prieš 50 metų
+- [ ] **8–21 trukdžiai (gr. 9–22 d.)** – Planuojami vėlesniuose etapuose

@@ -217,6 +217,52 @@
       ],
     ],
 
+    // 7 trukdis – Sumaišytos šukės (netikros šukės pavirsta anglimi ir palieka raštelį apie įvykius prieš 50 metų)
+    FAKE_SHARD_SETTINGS: {
+      collectRadius: 30,
+      noteReadRadius: 72,
+      noteBannerDuration: 7.5,
+      statusDuration: 4.0,
+    },
+    FAKE_SHARDS: [
+      {
+        id: 'fake-shard-1',
+        x: 395,
+        y: 1215,
+        locationLabel: 'Dirbtuvių kiemo pietinis pakraštys',
+        noteTitle: 'Suodinas raštelis #1',
+        noteText:
+          '„Prieš 50 metų jis nusileido nuo Ledinio kalno ne vogti — o ieškoti vienos dovanos, kurios jam niekas neįteikė.“',
+      },
+      {
+        id: 'fake-shard-2',
+        x: 625,
+        y: 395,
+        locationLabel: 'Eglių miško šiaurinė laukymė',
+        noteTitle: 'Suodinas raštelis #2',
+        noteText:
+          '„Kalėdų Senelio sąraše prieš 50 metų vienas vardas liko sulietas sniegu. Nuo tos nakties kalne užgeso paskutinė šviesa.“',
+      },
+      {
+        id: 'fake-shard-3',
+        x: 1515,
+        y: 1085,
+        locationLabel: 'Užšalusio ežero žalių pėdsakų pakraštys',
+        noteTitle: 'Suodinas raštelis #3',
+        noteText:
+          '„Virš šio ežero prieš 50 metų praskriejo rogės, o į sniegą nukrito žalias ryšulėlis su apledėjusiu kaspinu.“',
+      },
+      {
+        id: 'fake-shard-4',
+        x: 1745,
+        y: 435,
+        locationLabel: 'Grinčo olos uolienų niša',
+        noteTitle: 'Suodinas raštelis #4',
+        noteText:
+          '„Penkiasdešimt žiemų jis saugojo suodžiais apteptą laišką — ne iš pykčio, o kad nepamirštų, ko kadaise laukė.“',
+      },
+    ],
+
     // 5 šiaurės zonos pagal GAME_SPEC.md
     ZONES: [
       {
