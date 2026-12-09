@@ -338,6 +338,10 @@
         facingX: 1,
         facingY: 0,
         walkCycle: 0,
+        isJumping: false,
+        jumpTimer: 0,
+        jumpCooldown: 0,
+        jumpHeight: 0,
       };
 
       this.camera = {
@@ -394,6 +398,12 @@
             e.preventDefault();
           }
           this.keys.add(key);
+          return;
+        }
+
+        if (this.state === GAME_STATE.PLAYING && (key === ' ' || e.code === 'Space')) {
+          e.preventDefault();
+          this.triggerPlayerJump();
           return;
         }
 
@@ -537,12 +547,28 @@
       return true;
     }
 
+    triggerPlayerJump() {
+      const p = this.player;
+      if (this.state !== GAME_STATE.PLAYING) return;
+      if (p.isJumping || p.jumpCooldown > 0) return;
+
+      p.isJumping = true;
+      p.jumpTimer = 0;
+      p.jumpHeight = 0;
+      this.audio.playTone(340, 0.08, 'sine', 0.045, 0);
+      this.audio.playTone(500, 0.09, 'triangle', 0.04, 0.04);
+    }
+
     respawnAtCheckpoint() {
       const cp = this.activeCheckpoint || this.checkpoints[0];
       this.player.x = cp.x;
       this.player.y = cp.y;
       this.player.vx = 0;
       this.player.vy = 0;
+      this.player.isJumping = false;
+      this.player.jumpTimer = 0;
+      this.player.jumpCooldown = 0;
+      this.player.jumpHeight = 0;
       this.lives = CONFIG.MAX_LIVES;
       this.invulnerableTimer = CONFIG.INVULNERABILITY_SECONDS;
 
@@ -776,6 +802,22 @@
       this.sabotageManager.update(dt, sabotageContext);
       this.currentSpeedMultiplier = this.sabotageManager.computeSpeedMultiplier(sabotageContext);
 
+      // Šuolio laikmatis ir aukščio lankas
+      if (this.player.isJumping) {
+        this.player.jumpTimer += dt;
+        if (this.player.jumpTimer >= CONFIG.PLAYER_JUMP_DURATION) {
+          this.player.isJumping = false;
+          this.player.jumpTimer = 0;
+          this.player.jumpHeight = 0;
+          this.player.jumpCooldown = CONFIG.PLAYER_JUMP_COOLDOWN;
+        } else {
+          const progress = this.player.jumpTimer / CONFIG.PLAYER_JUMP_DURATION;
+          this.player.jumpHeight = Math.sin(progress * Math.PI);
+        }
+      } else if (this.player.jumpCooldown > 0) {
+        this.player.jumpCooldown = Math.max(0, this.player.jumpCooldown - dt);
+      }
+
       // Judėjimo kryptis (WASD + rodyklės)
       let dx = 0;
       let dy = 0;
@@ -795,10 +837,15 @@
         this.player.facingX = dx;
         this.player.facingY = dy;
         this.player.walkCycle += dt * 10 * this.currentSpeedMultiplier;
+      } else if (this.player.isJumping) {
+        // Šokant iš vietos – lengvas šuoliukas į priekį žiūrėjimo kryptimi
+        dx = this.player.facingX * 0.42;
+        dy = this.player.facingY * 0.42;
       }
 
-      // effectiveSpeed = baseSpeed * speedMultiplier
-      const effectiveSpeed = CONFIG.PLAYER_BASE_SPEED * this.currentSpeedMultiplier;
+      // effectiveSpeed = baseSpeed * speedMultiplier (su lengvu šuolio pagreitėjimu ore)
+      const jumpBoost = this.player.isJumping ? CONFIG.PLAYER_JUMP_SPEED_BOOST : 1.0;
+      const effectiveSpeed = CONFIG.PLAYER_BASE_SPEED * this.currentSpeedMultiplier * jumpBoost;
       this.player.vx = dx * effectiveSpeed;
       this.player.vy = dy * effectiveSpeed;
 
@@ -835,6 +882,8 @@
       // Du iteracijų praėjimai sklandžiam slydimui ties kampais
       for (let pass = 0; pass < 2; pass++) {
         for (const obs of allObstacles) {
+          // Šuolio metu galima laisvai peršokti per peršokamas kliūtis (pvz., sniego kauburius)
+          if (obs.jumpable && p.isJumping) continue;
           if (obs.shape === 'rect') {
             const closestX = clamp(p.x, obs.x, obs.x + obs.w);
             const closestY = clamp(p.y, obs.y, obs.y + obs.h);
@@ -1542,13 +1591,20 @@
         ctx.globalAlpha = 0.35;
       }
 
-      const bob = (Math.abs(p.vx) > 2 || Math.abs(p.vy) > 2) ? Math.sin(p.walkCycle) * 1.8 : 0;
+      const jumpH = p.jumpHeight || 0;
+      const bob = !p.isJumping && (Math.abs(p.vx) > 2 || Math.abs(p.vy) > 2) ? Math.sin(p.walkCycle) * 1.8 : 0;
 
-      // Šešėlis po veikėju
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+      // Šešėlis ant žemės (šuolio metu atitolsta ir šiek tiek susitraukia)
+      ctx.fillStyle = `rgba(0, 0, 0, ${0.42 - jumpH * 0.14})`;
       ctx.beginPath();
-      ctx.ellipse(0, 9, 13, 7, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 9 + jumpH * 6, 13 * (1 - jumpH * 0.28), 7 * (1 - jumpH * 0.28), 0, 0, Math.PI * 2);
       ctx.fill();
+
+      // Šuolio pakilimas ir lengvas padidėjimas (2D top-down gylio pojūtis)
+      ctx.save();
+      ctx.translate(0, -jumpH * 18);
+      const jumpScale = 1 + jumpH * 0.24;
+      ctx.scale(jumpScale, jumpScale);
 
       // Elfo paltukas (raudonas žieminis)
       ctx.fillStyle = '#c43b42';
@@ -1599,6 +1655,7 @@
         ctx.stroke();
       }
 
+      ctx.restore();
       ctx.restore();
     }
 

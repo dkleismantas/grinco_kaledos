@@ -83,7 +83,7 @@ Repozitorijos šakniniame aplanke paleisk vieną iš komandų pagal savo operaci
 - **Šukės ir iliustruotos istorijos kortelės:** `js/config.js` paruošta pilna **12 šukių** struktūra, o žemėlapyje MVP testavimui aktyvuotos **4 šukės**. Paėmus šukę pristabdomas laikmatis, atidaroma iliustruota kortelė su *typewriter* efektu ir teksto garseliu, o trumpas įkaltis išsaugomas dešinėje skiltyje *📜 50 metų paslaptis* (galima bet kada atsidaryti iš naujo).
 - **Pergalės, pralaimėjimo ir *restart* būsenos**, taip pat kompaktiški MVP testavimo mygtukai dešinės juostos apačioje (`-1 ❄ žala`, `Laikas → 00:05`), kad būtų galima iškart patikrinti žalos, *checkpoint* laiko atsukimo ir pabaigos mechanikas dar nesant Grinčo trukdžiams.
 
-### Grinčo trukdžių būsena (7 / 21)
+### Grinčo trukdžių būsena (8 / 21)
 Modulis `js/sabotage.js` paruoštas kasdieniam trukdžių registravimui po vieną *commit*'ą:
 - [x] **1 trukdis (gr. 2 d.)** – Klampios pusnys: 5 pusnių zonos ant atvirų kelių ir perėjimų, veikėjas jose juda 50% greičiu (HUD apačioje rodo „Greitis: 50% • ❄ Klampi pusnis“)
 - [x] **2 trukdis (gr. 3 d.)** – Varvekliai: 5 pavojingos zonos prie tarpeklio, skardžio ir olos angų / skliautų; prieš kritimą 1.0 s rodomas įspėjamasis šešėlis / taikinys, pataikymas atima 1 snaigę su 1.2 s apsauga
@@ -92,4 +92,5 @@ Modulis `js/sabotage.js` paruoštas kasdieniam trukdžių registravimui po vien�
 - [x] **5 trukdis (gr. 6 d.)** – Užrakinti vartai ir 3 rakto dalys: Grinčo olos įėjimai užblokuoti užrakintais vartais; surinkus visas 3 švytinčias rakto dalis (`0/3 → 3/3`), vartai atrakina praėjimą
 - [x] **6 trukdis (gr. 7 d.)** – Žali pėdsakai ant ledo: Užšalusio ežero lede saugu eiti tik žaliais Grinčo pėdsakais (vedančiais prie Šukės #2, II/III rakto dalių ir perėjos link olos); nužengus ant trapaus ledo danga įlūžta (-1 snaigė, grąžinimas į saugų krantą, po 5.5 s ledas atsistato)
 - [x] **7 trukdis (gr. 8 d.)** – Sumaišytos šukės: 4 netikros šukės žemėlapyje, kurios paimtos neprisiskaičiuoja prie tikrųjų šukių, pavirsta anglimi ir palieka skaitomą raštelį apie įvykius prieš 50 metų
-- [ ] **8–21 trukdžiai (gr. 9–22 d.)** – Planuojami vėlesniuose etapuose
+- [x] **8 trukdis (gr. 9 d.)** – Pūga ir sniego kauburiai: periodiškai kyla pūga ir ant kelių supusto 5 sniego kauburius, blokuojančius praėjimą – juos reikia peršokti su `Space` (~0.45 s šuolis)
+- [ ] **9–21 trukdžiai (gr. 10–22 d.)** – Planuojami vėlesniuose etapuose

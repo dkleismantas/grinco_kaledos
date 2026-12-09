@@ -24,6 +24,9 @@
     // Veikėjo parametrai (effectiveSpeed = baseSpeed * speedMultiplier)
     PLAYER_BASE_SPEED: 225,
     PLAYER_RADIUS: 15,
+    PLAYER_JUMP_DURATION: 0.45, // Šuolio trukmė (s)
+    PLAYER_JUMP_COOLDOWN: 0.16, // Trumpa pauzė po nusileidimo (s)
+    PLAYER_JUMP_SPEED_BOOST: 1.18, // Nedidelis šuolio pagreitėjimas judėjimo kryptimi
     SHARD_COLLECT_RADIUS: 30,
     CHECKPOINT_RADIUS: 42,
 
@@ -260,6 +263,71 @@
         noteTitle: 'Suodinas raštelis #4',
         noteText:
           '„Penkiasdešimt žiemų jis saugojo suodžiais apteptą laišką — ne iš pykčio, o kad nepamirštų, ko kadaise laukė.“',
+      },
+    ],
+
+    // 8 trukdis – Pūga ir sniego kauburiai (pūgos metu ant kelių atsiranda peršokami kauburiai)
+    BLIZZARD_SETTINGS: {
+      initialCalmDuration: 4.5, // Pirmoji pūga užkyla greitai, kad lengva būtų pajusti ir patikrinti
+      calmDuration: 11.0, // Ramybės tarpas tarp pūgų (s)
+      blizzardDuration: 15.0, // Aktyvios pūgos trukmė (s)
+      moundFadeDuration: 3.5, // Kauburių išsisklaidymo trukmė pūgai pasibaigus (s)
+    },
+    BLIZZARD_MOUNDS: [
+      {
+        id: 'mound-workshop-road',
+        label: 'Dirbtuvių kelias',
+        orientation: 'vertical',
+        shape: 'rect',
+        jumpable: true,
+        x: 500,
+        y: 1055,
+        w: 34,
+        h: 120,
+      },
+      {
+        id: 'mound-forest-trail',
+        label: 'Šiaurinis miško takas',
+        orientation: 'horizontal',
+        shape: 'rect',
+        jumpable: true,
+        x: 285,
+        y: 895,
+        w: 125,
+        h: 32,
+      },
+      {
+        id: 'mound-bridge',
+        label: 'Griūvantis ledo tiltas',
+        orientation: 'vertical',
+        shape: 'rect',
+        jumpable: true,
+        x: 1185,
+        y: 468,
+        w: 34,
+        h: 114,
+      },
+      {
+        id: 'mound-bridge-entry',
+        label: 'Prieiga prie tilto',
+        orientation: 'vertical',
+        shape: 'rect',
+        jumpable: true,
+        x: 705,
+        y: 455,
+        w: 34,
+        h: 125,
+      },
+      {
+        id: 'mound-cave-pass',
+        label: 'Pietinė olos perėja',
+        orientation: 'horizontal',
+        shape: 'rect',
+        jumpable: true,
+        x: 1742,
+        y: 745,
+        w: 116,
+        h: 30,
       },
     ],
 

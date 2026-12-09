@@ -5,9 +5,10 @@
  * (gruodžio 2–22 d.) nekeičiant pagrindinio judėjimo ar žaidimo ciklo kodo.
  *
  * MVP būsena:
- * - Įgyvendinti 1–7 Grinčo trukdžiai: „Klampios pusnys“, „Varvekliai“, „Anglių lietus“,
- *   „Apversti ženklai“, „Užrakinti vartai ir 3 rakto dalys“, „Žali pėdsakai ant ledo“
- *   ir „Sumaišytos šukės“ (registruojami per `registerSabotages`). 8–21 trukdžiai dar neįgyvendinti.
+ * - Įgyvendinti 1–8 Grinčo trukdžiai: „Klampios pusnys“, „Varvekliai“, „Anglių lietus“,
+ *   „Apversti ženklai“, „Užrakinti vartai ir 3 rakto dalys“, „Žali pėdsakai ant ledo“,
+ *   „Sumaišytos šukės“ ir „Pūga ir sniego kauburiai“ (registruojami per `registerSabotages`).
+ *   9–21 trukdžiai dar neįgyvendinti.
  * - `computeSpeedMultiplier(context)` grąžina 1.0, kol veikėjas nestovi pusnyje.
  * - Neprivalomi `getStatusLabel`, `transformInput`, `getExtraObstacles` ir
  *   `renderScreenOverlay` leidžia trukdžiams keisti valdymą, kliūtis, HUD ir ekrano efektus.
@@ -2418,6 +2419,223 @@
   }
 
   /**
+   * 8 trukdis (gr. 9 d.) – Pūga ir sniego kauburiai.
+   * Periodiškai užkyla pūga su stipriu šoniniu sniegu ir vėjo gūsiais, o ant kelių
+   * ir perėjimų supustomi sniego kauburiai, kuriuos reikia peršokti su Space.
+   */
+  function createBlizzardMoundsSabotage() {
+    let phase = 'calm'; // 'calm' -> 'blizzard' -> 'subsiding' -> 'calm'
+    let phaseTimer = 4.5;
+    let windIntensity = 0; // 0..1
+    let moundScale = 0; // 0..1
+    let gusts = null;
+
+    function initGusts(w, h) {
+      const list = [];
+      for (let i = 0; i < 68; i++) {
+        list.push({
+          x: Math.random() * w,
+          y: Math.random() * h,
+          len: 14 + Math.random() * 28,
+          speed: 360 + Math.random() * 260,
+          alpha: 0.25 + Math.random() * 0.45,
+          thickness: 1.1 + Math.random() * 1.4,
+        });
+      }
+      return list;
+    }
+
+    return {
+      id: 'grinch-08-blizzard-mounds',
+      day: 9,
+      name: 'Pūga ir sniego kauburiai',
+      shortDescription: 'Periodiškai kyla pūga ir ant kelių supusto sniego kauburius – peršok juos su Space.',
+      enabled: true,
+
+      init(context) {
+        const settings = (context && context.config && context.config.BLIZZARD_SETTINGS) || {};
+        phase = 'calm';
+        phaseTimer = typeof settings.initialCalmDuration === 'number' ? settings.initialCalmDuration : 4.5;
+        windIntensity = 0;
+        moundScale = 0;
+        gusts = null;
+      },
+
+      reset(context) {
+        const settings = (context && context.config && context.config.BLIZZARD_SETTINGS) || {};
+        phase = 'calm';
+        phaseTimer = typeof settings.initialCalmDuration === 'number' ? settings.initialCalmDuration : 4.5;
+        windIntensity = 0;
+        moundScale = 0;
+      },
+
+      getExtraObstacles(context) {
+        if (moundScale < 0.35) return [];
+        return (context && context.config && context.config.BLIZZARD_MOUNDS) || [];
+      },
+
+      update(dt, context) {
+        const settings = context.config.BLIZZARD_SETTINGS || {
+          initialCalmDuration: 4.5,
+          calmDuration: 11.0,
+          blizzardDuration: 15.0,
+          moundFadeDuration: 3.5,
+        };
+
+        phaseTimer -= dt;
+
+        if (phase === 'calm') {
+          windIntensity = Math.max(0, windIntensity - dt * 1.2);
+          moundScale = Math.max(0, moundScale - dt * 1.5);
+          if (phaseTimer <= 0) {
+            phase = 'blizzard';
+            phaseTimer = settings.blizzardDuration;
+            context.showToast(
+              'Užkilo pūga! Ant kelių supustyti sniego kauburiai – peršok juos su Space.',
+              'warning'
+            );
+          }
+        } else if (phase === 'blizzard') {
+          windIntensity = Math.min(1, windIntensity + dt * 1.4);
+          moundScale = Math.min(1, moundScale + dt * 1.6);
+          if (phaseTimer <= 0) {
+            phase = 'subsiding';
+            phaseTimer = settings.moundFadeDuration;
+            context.showToast('Pūga rimsta – sniego kauburiai netrukus išsisklaidys.', 'default');
+          }
+        } else if (phase === 'subsiding') {
+          windIntensity = Math.max(0, windIntensity - dt * 0.9);
+          moundScale = Math.max(0, phaseTimer / (settings.moundFadeDuration || 3.5));
+          if (phaseTimer <= 0) {
+            phase = 'calm';
+            phaseTimer = settings.calmDuration;
+            windIntensity = 0;
+            moundScale = 0;
+          }
+        }
+
+        // Atnaujiname pūgos vėjo daleles
+        if (gusts && windIntensity > 0.01) {
+          const w = context.game.canvas ? context.game.canvas.width : 960;
+          const h = context.game.canvas ? context.game.canvas.height : 540;
+          for (const g of gusts) {
+            g.x -= g.speed * (0.65 + windIntensity * 0.65) * dt;
+            g.y += g.speed * 0.34 * dt;
+            if (g.x < -g.len - 10) g.x = w + g.len + 10;
+            if (g.y > h + 20) {
+              g.y = -15;
+              g.x = Math.random() * (w + 120);
+            }
+          }
+        }
+      },
+
+      getStatusLabel() {
+        if (phase === 'blizzard') return 'Pūga • peršok kauburius (Space)';
+        if (phase === 'subsiding' && moundScale >= 0.35) return 'Pūga rimsta • kauburiai tirpsta';
+        return null;
+      },
+
+      renderUnderPlayer(ctx, context) {
+        if (moundScale <= 0.02) return;
+        const mounds = context.config.BLIZZARD_MOUNDS || [];
+
+        for (const m of mounds) {
+          const cx = m.x + m.w / 2;
+          const cy = m.y + m.h / 2;
+          const isVertical = m.orientation === 'vertical';
+
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.scale(0.6 + moundScale * 0.4, 0.6 + moundScale * 0.4);
+          ctx.globalAlpha = Math.min(1, moundScale * 1.15);
+
+          const hw = m.w / 2;
+          const hh = m.h / 2;
+
+          // Gilus šešėlis po stačiu sniego kauburiu
+          ctx.fillStyle = 'rgba(5, 13, 24, 0.5)';
+          ctx.beginPath();
+          ctx.ellipse(5, 7, hw + 6, hh + 5, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Kauburių grandinė per visą kelio plotį (vizualiai aiški kliūtis)
+          const lumpCount = 4;
+          for (let i = 0; i < lumpCount; i++) {
+            const frac = (i + 0.5) / lumpCount - 0.5;
+            const lx = isVertical ? Math.sin(i * 2.1) * 3 : frac * (m.w - 18);
+            const ly = isVertical ? frac * (m.h - 18) : Math.sin(i * 2.1) * 3;
+            const rx = isVertical ? hw * 1.08 : (m.w / lumpCount) * 0.72;
+            const ry = isVertical ? (m.h / lumpCount) * 0.72 : hh * 1.08;
+
+            const grad = ctx.createRadialGradient(lx - rx * 0.25, ly - ry * 0.3, 2, lx, ly, Math.max(rx, ry));
+            grad.addColorStop(0, '#eef8ff');
+            grad.addColorStop(0.55, '#b6daf2');
+            grad.addColorStop(1, '#5d86aa');
+
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.ellipse(lx, ly, rx, ry, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Šviesi apledėjusi viršūnės ketera
+            ctx.strokeStyle = 'rgba(235, 249, 255, 0.78)';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.ellipse(lx - 1, ly - 1, rx * 0.68, ry * 0.62, 0, Math.PI * 1.05, Math.PI * 1.9);
+            ctx.stroke();
+          }
+
+          // Kompaktiška šuolio užuomina
+          if (moundScale >= 0.45) {
+            ctx.font = '700 9px system-ui, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = 'rgba(8, 18, 30, 0.72)';
+            ctx.fillText('▲ SPACE', 1, hh + 12);
+            ctx.fillStyle = '#d6f1ff';
+            ctx.fillText('▲ SPACE', 0, hh + 11);
+          }
+
+          ctx.restore();
+        }
+      },
+
+      renderScreenOverlay(ctx) {
+        if (windIntensity <= 0.01) return;
+
+        const w = ctx.canvas.width;
+        const h = ctx.canvas.height;
+        if (!gusts) {
+          gusts = initGusts(w, h);
+        }
+
+        ctx.save();
+
+        // Lengva šalčio pūgos migla ekrano kraštuose
+        const mist = ctx.createRadialGradient(w / 2, h / 2, h * 0.25, w / 2, h / 2, w * 0.68);
+        mist.addColorStop(0, `rgba(210, 238, 255, ${0.03 * windIntensity})`);
+        mist.addColorStop(1, `rgba(175, 218, 245, ${0.22 * windIntensity})`);
+        ctx.fillStyle = mist;
+        ctx.fillRect(0, 0, w, h);
+
+        // Įstriži stipraus vėjo ir sniego gūsiai
+        ctx.lineCap = 'round';
+        for (const g of gusts) {
+          ctx.strokeStyle = `rgba(232, 246, 255, ${g.alpha * windIntensity})`;
+          ctx.lineWidth = g.thickness;
+          ctx.beginPath();
+          ctx.moveTo(g.x, g.y);
+          ctx.lineTo(g.x - g.len, g.y + g.len * 0.34);
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      },
+    };
+  }
+
+  /**
    * Užregistruoja visus šiuo metu įgyvendintus Grinčo trukdžius.
    * Kiekvienas naujas trukdis pridedamas čia vienu `manager.register(...)` skambučiu.
    */
@@ -2429,6 +2647,7 @@
     manager.register(createLockedGateSabotage());
     manager.register(createThinIceTracksSabotage());
     manager.register(createFakeShardsSabotage());
+    manager.register(createBlizzardMoundsSabotage());
   }
 
   StolenStar.SabotageManager = SabotageManager;
