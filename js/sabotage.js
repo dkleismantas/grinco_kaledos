@@ -5,10 +5,10 @@
  * (gruodžio 2–22 d.) nekeičiant pagrindinio judėjimo ar žaidimo ciklo kodo.
  *
  * MVP būsena:
- * - Įgyvendinti 1–8 Grinčo trukdžiai: „Klampios pusnys“, „Varvekliai“, „Anglių lietus“,
+ * - Įgyvendinti 1–9 Grinčo trukdžiai: „Klampios pusnys“, „Varvekliai“, „Anglių lietus“,
  *   „Apversti ženklai“, „Užrakinti vartai ir 3 rakto dalys“, „Žali pėdsakai ant ledo“,
- *   „Sumaišytos šukės“ ir „Pūga ir sniego kauburiai“ (registruojami per `registerSabotages`).
- *   9–21 trukdžiai dar neįgyvendinti.
+ *   „Sumaišytos šukės“, „Pūga ir sniego kauburiai“ ir „Žalias rūkas“ (registruojami per
+ *   `registerSabotages`). 10–21 trukdžiai dar neįgyvendinti.
  * - `computeSpeedMultiplier(context)` grąžina 1.0, kol veikėjas nestovi pusnyje.
  * - Neprivalomi `getStatusLabel`, `transformInput`, `getExtraObstacles` ir
  *   `renderScreenOverlay` leidžia trukdžiams keisti valdymą, kliūtis, HUD ir ekrano efektus.
@@ -563,6 +563,7 @@
         // Atnaujiname aktyvius varveklius ir jų sudužimo šukes
         for (let i = icicles.length - 1; i >= 0; i--) {
           const ic = icicles[i];
+          if (!ic) continue;
           ic.timer += dt;
 
           if (ic.phase === 'warning') {
@@ -576,6 +577,8 @@
               const dist = Math.hypot(player.x - ic.x, player.y - ic.y);
               if (dist <= ic.hitRadius + player.radius * 0.7) {
                 context.damagePlayer(1, 'Varveklis');
+                // Jei praradus 3-ią snaigę įvyko checkpoint respawn ir reset() išvalė masyvą – nutraukiame ciklą
+                if (icicles.length === 0) return;
               }
 
               ic.phase = 'shatter';
@@ -2636,6 +2639,260 @@
   }
 
   /**
+   * 9 trukdis (gr. 10 d.) – Žalias rūkas.
+   * Miško ir perėjimų zonose slenka pulsuojantys žalio Grinčo rūko debesys.
+   * Patekus į rūką veikėjas su žalios miglos blyksniu ir dalelėmis teleportuojamas
+   * į žaidimo pradžią (neprarandant snaigių, šukių ar rakto dalių).
+   */
+  function createGreenFogSabotage() {
+    let teleportCooldown = 0;
+    let flashTimer = 0;
+    let flashDuration = 0.85;
+    let statusTimer = 0;
+    let burstParticles = [];
+
+    function getCloudPosition(cloud, t) {
+      const a = t * cloud.speed + (cloud.phase || 0);
+      return {
+        x: cloud.x + Math.sin(a) * (cloud.driftX || 0),
+        y: cloud.y + Math.cos(a * 0.85) * (cloud.driftY || 0),
+      };
+    }
+
+    function spawnTeleportBurst(x, y) {
+      for (let i = 0; i < 16; i++) {
+        const ang = (Math.PI * 2 * i) / 16 + (Math.random() - 0.5) * 0.25;
+        const spd = 35 + Math.random() * 95;
+        burstParticles.push({
+          x,
+          y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 14,
+          r: 4 + Math.random() * 8,
+          life: 0.65 + Math.random() * 0.35,
+          maxLife: 1.0,
+        });
+      }
+    }
+
+    return {
+      id: 'grinch-09-green-fog',
+      day: 10,
+      name: 'Žalias rūkas',
+      shortDescription: 'Slenkantys žalio Grinčo rūko debesys – patekus į rūką veikėjas teleportuojamas į pradžią.',
+      enabled: true,
+
+      init() {
+        teleportCooldown = 0;
+        flashTimer = 0;
+        statusTimer = 0;
+        burstParticles = [];
+      },
+
+      reset() {
+        teleportCooldown = 0;
+        flashTimer = 0;
+        statusTimer = 0;
+        burstParticles = [];
+      },
+
+      update(dt, context) {
+        const settings = context.config.GREEN_FOG_SETTINGS || {
+          teleportCooldown: 2.0,
+          flashDuration: 0.85,
+          statusDuration: 4.0,
+        };
+        const clouds = context.config.GREEN_FOG_CLOUDS || [];
+        const player = context.player;
+        const t = context.game.elapsedVisualTime;
+
+        if (teleportCooldown > 0) {
+          teleportCooldown = Math.max(0, teleportCooldown - dt);
+        }
+        if (flashTimer > 0) {
+          flashTimer = Math.max(0, flashTimer - dt);
+        }
+        if (statusTimer > 0) {
+          statusTimer = Math.max(0, statusTimer - dt);
+        }
+
+        // Atnaujiname teleportacijos žalių dalelių efektą
+        for (let i = burstParticles.length - 1; i >= 0; i--) {
+          const p = burstParticles[i];
+          p.life -= dt;
+          if (p.life <= 0) {
+            burstParticles.splice(i, 1);
+            continue;
+          }
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.vx *= 0.94;
+          p.vy *= 0.94;
+          p.r += 8 * dt;
+        }
+
+        // Tikriname, ar veikėjas pateko į kurį nors žalio rūko debesį
+        if (teleportCooldown <= 0) {
+          for (const cloud of clouds) {
+            const pos = getCloudPosition(cloud, t);
+            const dist = Math.hypot(player.x - pos.x, player.y - pos.y);
+            if (dist <= cloud.r * 0.88 + player.radius * 0.45) {
+              const start = context.config.PLAYER_START || { x: 310, y: 1120 };
+
+              // Žalių dalelių blyksnis tiek išvykimo, tiek atsiradimo taške
+              spawnTeleportBurst(player.x, player.y);
+              spawnTeleportBurst(start.x, start.y);
+
+              // Teleportacija į žaidimo pradžią (išsaugant snaiges, checkpoint, šukes ir raktus)
+              player.x = start.x;
+              player.y = start.y;
+              player.vx = 0;
+              player.vy = 0;
+              player.isJumping = false;
+              player.jumpTimer = 0;
+              player.jumpHeight = 0;
+
+              if (context.game && typeof context.game.findZoneAt === 'function') {
+                context.game.currentZone = context.game.findZoneAt(player.x, player.y);
+              }
+              if (context.game && typeof context.game.updateCamera === 'function') {
+                context.game.updateCamera(1);
+              }
+              if (context.game && context.game.audio && typeof context.game.audio.playTone === 'function') {
+                context.game.audio.playTone(540, 0.12, 'sine', 0.06, 0);
+                context.game.audio.playTone(360, 0.15, 'triangle', 0.06, 0.06);
+                context.game.audio.playTone(240, 0.22, 'sine', 0.055, 0.13);
+              }
+
+              flashDuration = settings.flashDuration;
+              flashTimer = settings.flashDuration;
+              teleportCooldown = settings.teleportCooldown;
+              statusTimer = settings.statusDuration;
+
+              context.showToast(
+                'Žalias rūkas! Grinčo migla tave teleportavo į žaidimo pradžią.',
+                'warning'
+              );
+              break;
+            }
+          }
+        }
+      },
+
+      getStatusLabel() {
+        return statusTimer > 0 ? '☠ Žalias rūkas → teleportas į startą' : null;
+      },
+
+      renderUnderPlayer(ctx, context) {
+        const clouds = context.config.GREEN_FOG_CLOUDS || [];
+        const t = context.game.elapsedVisualTime;
+
+        for (const cloud of clouds) {
+          const pos = getCloudPosition(cloud, t);
+          const pulse = 0.5 + 0.5 * Math.sin(t * 2.6 + (cloud.phase || 0));
+
+          ctx.save();
+          ctx.translate(pos.x, pos.y);
+
+          // Išorinis švytintis žalios miglos halas
+          const outer = ctx.createRadialGradient(0, 0, cloud.r * 0.2, 0, 0, cloud.r * 1.25);
+          outer.addColorStop(0, `rgba(74, 222, 128, ${0.42 + pulse * 0.14})`);
+          outer.addColorStop(0.58, `rgba(42, 174, 96, ${0.26 + pulse * 0.08})`);
+          outer.addColorStop(1, 'rgba(20, 96, 52, 0)');
+          ctx.fillStyle = outer;
+          ctx.beginPath();
+          ctx.arc(0, 0, cloud.r * 1.25, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Keli lėtai besisukantys vidiniai rūko kamuoliai
+          for (let i = 0; i < 5; i++) {
+            const ang = t * (0.45 + i * 0.08) + i * 1.25 + (cloud.phase || 0);
+            const ox = Math.cos(ang) * cloud.r * 0.34;
+            const oy = Math.sin(ang * 1.15) * cloud.r * 0.28;
+            const pr = cloud.r * (0.46 + (i % 2) * 0.14);
+
+            const puff = ctx.createRadialGradient(ox, oy, 4, ox, oy, pr);
+            puff.addColorStop(0, `rgba(134, 248, 166, ${0.38 + pulse * 0.12})`);
+            puff.addColorStop(0.65, 'rgba(54, 190, 102, 0.22)');
+            puff.addColorStop(1, 'rgba(24, 110, 56, 0)');
+            ctx.fillStyle = puff;
+            ctx.beginPath();
+            ctx.arc(ox, oy, pr, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Švelnus pulsuojantis įspėjamasis kontūras
+          ctx.setLineDash([7, 7]);
+          ctx.lineDashOffset = -t * 14;
+          ctx.strokeStyle = `rgba(142, 250, 168, ${0.42 + pulse * 0.28})`;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(0, 0, cloud.r * 0.9, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // Švytinčios žalios sporos
+          for (let i = 0; i < 6; i++) {
+            const a = t * 1.3 + i * 1.05 + (cloud.phase || 0);
+            const sx = Math.cos(a) * cloud.r * 0.62;
+            const sy = Math.sin(a * 1.4) * cloud.r * 0.55;
+            ctx.fillStyle = `rgba(186, 255, 198, ${0.45 + pulse * 0.45})`;
+            ctx.beginPath();
+            ctx.arc(sx, sy, 2.1, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Aiškus užrašas
+          ctx.font = '700 9.5px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = 'rgba(8, 22, 14, 0.72)';
+          ctx.fillText('☠ ŽALIAS RŪKAS', 1, cloud.r * 0.85 + 1);
+          ctx.fillStyle = '#b4ffc2';
+          ctx.fillText('☠ ŽALIAS RŪKAS', 0, cloud.r * 0.85);
+
+          ctx.restore();
+        }
+      },
+
+      renderOverPlayer(ctx) {
+        if (burstParticles.length === 0) return;
+
+        ctx.save();
+        for (const p of burstParticles) {
+          const alpha = Math.max(0, p.life / p.maxLife);
+          const grad = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, p.r);
+          grad.addColorStop(0, `rgba(166, 255, 186, ${alpha * 0.82})`);
+          grad.addColorStop(0.6, `rgba(68, 214, 118, ${alpha * 0.42})`);
+          grad.addColorStop(1, 'rgba(30, 120, 62, 0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      },
+
+      renderScreenOverlay(ctx) {
+        if (flashTimer <= 0) return;
+
+        const ratio = Math.max(0, Math.min(1, flashTimer / (flashDuration || 0.85)));
+        const alpha = ratio * ratio;
+        const w = ctx.canvas.width;
+        const h = ctx.canvas.height;
+
+        ctx.save();
+        const veil = ctx.createRadialGradient(w / 2, h / 2, h * 0.12, w / 2, h / 2, w * 0.72);
+        veil.addColorStop(0, `rgba(120, 245, 152, ${0.26 * alpha})`);
+        veil.addColorStop(1, `rgba(28, 124, 64, ${0.58 * alpha})`);
+        ctx.fillStyle = veil;
+        ctx.fillRect(0, 0, w, h);
+        ctx.restore();
+      },
+    };
+  }
+
+  /**
    * Užregistruoja visus šiuo metu įgyvendintus Grinčo trukdžius.
    * Kiekvienas naujas trukdis pridedamas čia vienu `manager.register(...)` skambučiu.
    */
@@ -2648,6 +2905,7 @@
     manager.register(createThinIceTracksSabotage());
     manager.register(createFakeShardsSabotage());
     manager.register(createBlizzardMoundsSabotage());
+    manager.register(createGreenFogSabotage());
   }
 
   StolenStar.SabotageManager = SabotageManager;

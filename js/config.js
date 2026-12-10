@@ -331,6 +331,48 @@
       },
     ],
 
+    // 9 trukdis – Žalias rūkas (patekus į slenkantį žalią rūką veikėjas teleportuojamas į startą)
+    GREEN_FOG_SETTINGS: {
+      teleportCooldown: 2.0, // Apsauginis tarpas po teleportacijos (s)
+      flashDuration: 0.85, // Žalios miglos blyksnio trukmė (s)
+      statusDuration: 4.0, // HUD būsenos pranešimo trukmė (s)
+    },
+    GREEN_FOG_CLOUDS: [
+      {
+        id: 'fog-forest-clearing',
+        label: 'Eglių miško proskyna',
+        x: 505,
+        y: 670,
+        r: 54,
+        driftX: 75,
+        driftY: 28,
+        speed: 0.72,
+        phase: 0,
+      },
+      {
+        id: 'fog-forest-north',
+        label: 'Šiaurinis miško perėjimas',
+        x: 545,
+        y: 360,
+        r: 52,
+        driftX: 85,
+        driftY: 32,
+        speed: 0.65,
+        phase: 2.1,
+      },
+      {
+        id: 'fog-cave-approach',
+        label: 'Šiaurinė ežero prieiga prie olos',
+        x: 1685,
+        y: 815,
+        r: 48,
+        driftX: 65,
+        driftY: 22,
+        speed: 0.78,
+        phase: 4.2,
+      },
+    ],
+
     // 5 šiaurės zonos pagal GAME_SPEC.md
     ZONES: [
       {
