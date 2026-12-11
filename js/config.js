@@ -239,9 +239,9 @@
       },
       {
         id: 'fake-shard-2',
-        x: 625,
-        y: 395,
-        locationLabel: 'Eglių miško šiaurinė laukymė',
+        x: 805,
+        y: 365,
+        locationLabel: 'Eglių miško rytinė laukymė',
         noteTitle: 'Suodinas raštelis #2',
         noteText:
           '„Kalėdų Senelio sąraše prieš 50 metų vienas vardas liko sulietas sniegu. Nuo tos nakties kalne užgeso paskutinė šviesa.“',
@@ -257,9 +257,9 @@
       },
       {
         id: 'fake-shard-4',
-        x: 1745,
-        y: 435,
-        locationLabel: 'Grinčo olos uolienų niša',
+        x: 1605,
+        y: 410,
+        locationLabel: 'Grinčo olos saugi uolienų niša',
         noteTitle: 'Suodinas raštelis #4',
         noteText:
           '„Penkiasdešimt žiemų jis saugojo suodžiais apteptą laišką — ne iš pykčio, o kad nepamirštų, ko kadaise laukė.“',
@@ -268,7 +268,7 @@
 
     // 8 trukdis – Pūga ir sniego kauburiai (pūgos metu ant kelių atsiranda peršokami kauburiai)
     BLIZZARD_SETTINGS: {
-      initialCalmDuration: 4.5, // Pirmoji pūga užkyla greitai, kad lengva būtų pajusti ir patikrinti
+      initialCalmDuration: 4.5, // Pirmoji pūga pakyla greitai, kad lengva būtų pajusti ir patikrinti
       calmDuration: 11.0, // Ramybės tarpas tarp pūgų (s)
       blizzardDuration: 15.0, // Aktyvios pūgos trukmė (s)
       moundFadeDuration: 3.5, // Kauburių išsisklaidymo trukmė pūgai pasibaigus (s)
@@ -371,6 +371,31 @@
         speed: 0.78,
         phase: 4.2,
       },
+    ],
+
+    // 10 trukdis – Šviesos bijantys šikšnosparniai (oloje skraidantys šikšnosparniai ir žibintas prie įėjimo)
+    CAVE_BATS_SETTINGS: {
+      lanternDuration: 9.0, // Kiek sekundžių dega paimtas žibintas
+      lanternRespawnDelay: 0, // Užgesus nešamam žibintui, žibintas prie įėjimo iškart vėl užsidega
+      lanternCollectRadius: 30,
+      lightRadius: 138, // Šviesos rato spindulys, kurio bijo šikšnosparniai
+      batRadius: 14,
+      batPatrolSpeed: 1.55,
+      batChaseSpeed: 105,
+      batFleeSpeed: 215,
+      batAggroRadius: 145,
+      batMaxLeash: 145,
+    },
+    CAVE_LANTERN: {
+      x: 1645,
+      y: 555,
+      label: 'Olos žibintas',
+    },
+    CAVE_BATS: [
+      { id: 'bat-1', x: 1815, y: 425, patrolRx: 54, patrolRy: 40, phase: 0.0 },
+      { id: 'bat-2', x: 1790, y: 265, patrolRx: 58, patrolRy: 34, phase: 1.7 },
+      { id: 'bat-3', x: 1920, y: 340, patrolRx: 56, patrolRy: 44, phase: 3.2 },
+      { id: 'bat-4', x: 2025, y: 290, patrolRx: 40, patrolRy: 52, phase: 4.8 },
     ],
 
     // 5 šiaurės zonos pagal GAME_SPEC.md

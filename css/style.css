@@ -498,16 +498,72 @@ body {
   background: rgba(232, 155, 68, 0.09);
   border: 1px solid rgba(232, 155, 68, 0.28);
   border-radius: var(--radius-sm);
+  transition: opacity 0.18s ease, background-color 0.18s ease, border-color 0.18s ease;
+}
+
+.sabotage-item.is-disabled {
+  background: rgba(148, 174, 198, 0.05);
+  border-color: rgba(148, 174, 198, 0.18);
+  opacity: 0.62;
 }
 
 .sabotage-item-title {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 6px;
   font-size: 0.78rem;
   font-weight: 600;
   color: #ffd8a8;
   margin-bottom: 3px;
+}
+
+.sabotage-item.is-disabled .sabotage-item-title {
+  color: var(--text-muted);
+}
+
+.sabotage-item-name {
+  min-width: 0;
+}
+
+.sabotage-item-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.sabotage-item-day {
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.sabotage-toggle {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.1s ease;
+}
+
+.sabotage-toggle:hover {
+  transform: translateY(-1px);
+}
+
+.sabotage-toggle.is-on {
+  background: rgba(82, 204, 130, 0.2);
+  border-color: rgba(108, 230, 154, 0.55);
+  color: #9bf5bb;
+}
+
+.sabotage-toggle.is-off {
+  background: rgba(154, 174, 196, 0.14);
+  border-color: rgba(154, 174, 196, 0.34);
+  color: #b4c6d8;
 }
 
 .sabotage-item-desc {

@@ -83,7 +83,7 @@ Repozitorijos šakniniame aplanke paleisk vieną iš komandų pagal savo operaci
 - **Šukės ir iliustruotos istorijos kortelės:** `js/config.js` paruošta pilna **12 šukių** struktūra, o žemėlapyje MVP testavimui aktyvuotos **4 šukės**. Paėmus šukę pristabdomas laikmatis, atidaroma iliustruota kortelė su *typewriter* efektu ir teksto garseliu, o trumpas įkaltis išsaugomas dešinėje skiltyje *📜 50 metų paslaptis* (galima bet kada atsidaryti iš naujo).
 - **Pergalės, pralaimėjimo ir *restart* būsenos**, taip pat kompaktiški MVP testavimo mygtukai dešinės juostos apačioje (`-1 ❄ žala`, `Laikas → 00:05`), kad būtų galima iškart patikrinti žalos, *checkpoint* laiko atsukimo ir pabaigos mechanikas dar nesant Grinčo trukdžiams.
 
-### Grinčo trukdžių būsena (9 / 21)
+### Grinčo trukdžių būsena (10 / 21)
 Modulis `js/sabotage.js` paruoštas kasdieniam trukdžių registravimui po vieną *commit*'ą:
 - [x] **1 trukdis (gr. 2 d.)** – Klampios pusnys: 5 pusnių zonos ant atvirų kelių ir perėjimų, veikėjas jose juda 50% greičiu (HUD apačioje rodo „Greitis: 50% • ❄ Klampi pusnis“)
 - [x] **2 trukdis (gr. 3 d.)** – Varvekliai: 5 pavojingos zonos prie tarpeklio, skardžio ir olos angų / skliautų; prieš kritimą 1.0 s rodomas įspėjamasis šešėlis / taikinys, pataikymas atima 1 snaigę su 1.2 s apsauga
@@ -94,4 +94,5 @@ Modulis `js/sabotage.js` paruoštas kasdieniam trukdžių registravimui po vien�
 - [x] **7 trukdis (gr. 8 d.)** – Sumaišytos šukės: 4 netikros šukės žemėlapyje, kurios paimtos neprisiskaičiuoja prie tikrųjų šukių, pavirsta anglimi ir palieka skaitomą raštelį apie įvykius prieš 50 metų
 - [x] **8 trukdis (gr. 9 d.)** – Pūga ir sniego kauburiai: periodiškai kyla pūga ir ant kelių supusto 5 sniego kauburius, blokuojančius praėjimą – juos reikia peršokti su `Space` (~0.45 s šuolis)
 - [x] **9 trukdis (gr. 10 d.)** – Žalias rūkas: 3 slenkantys žalios miglos debesys miško ir olos prieigų zonose; patekus į rūką veikėjas su žalios miglos efektu teleportuojamas į žaidimo pradžią (išsaugant snaiges, šukes ir raktus)
-- [ ] **10–21 trukdžiai (gr. 11–22 d.)** – Planuojami vėlesniuose etapuose
+- [x] **10 trukdis (gr. 11 d.)** – Šviesos bijantys šikšnosparniai: 4 skraidantys šikšnosparniai Grinčo oloje atima 1 snaigę, bet juos nubaido prie olos įėjimo paimtas švytintis žibintas (dega 9.0 s, užgesus iškart vėl dega prie įėjimo; virš elfo rodomas mažėjantis žiedo laikmatis)
+- [ ] **11–21 trukdžiai (gr. 12–22 d.)** – Planuojami vėlesniuose etapuose

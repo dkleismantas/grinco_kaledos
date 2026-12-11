@@ -5,12 +5,12 @@
  * (gruodžio 2–22 d.) nekeičiant pagrindinio judėjimo ar žaidimo ciklo kodo.
  *
  * MVP būsena:
- * - Įgyvendinti 1–9 Grinčo trukdžiai: „Klampios pusnys“, „Varvekliai“, „Anglių lietus“,
+ * - Įgyvendinti 1–10 Grinčo trukdžiai: „Klampios pusnys“, „Varvekliai“, „Anglių lietus“,
  *   „Apversti ženklai“, „Užrakinti vartai ir 3 rakto dalys“, „Žali pėdsakai ant ledo“,
- *   „Sumaišytos šukės“, „Pūga ir sniego kauburiai“ ir „Žalias rūkas“ (registruojami per
- *   `registerSabotages`). 10–21 trukdžiai dar neįgyvendinti.
+ *   „Sumaišytos šukės“, „Pūga ir sniego kauburiai“, „Žalias rūkas“ ir „Šviesos bijantys
+ *   šikšnosparniai“ (registruojami per `registerSabotages`). 11–21 trukdžiai dar neįgyvendinti.
  * - `computeSpeedMultiplier(context)` grąžina 1.0, kol veikėjas nestovi pusnyje.
- * - Neprivalomi `getStatusLabel`, `transformInput`, `getExtraObstacles` ir
+ * - Neprivalomi `getStatusLabel`, `getOverheadBadge`, `transformInput`, `getExtraObstacles` ir
  *   `renderScreenOverlay` leidžia trukdžiams keisti valdymą, kliūtis, HUD ir ekrano efektus.
  *
  * Būsimo trukdžio registracijos šablonas:
@@ -73,15 +73,28 @@
     /**
      * Įjungia arba išjungia konkretų trukdį pagal ID.
      */
-    setEnabled(id, enabled) {
+    setEnabled(id, enabled, context = null) {
       const target = this.sabotages.find((item) => item.id === id);
       if (target) {
-        target.enabled = Boolean(enabled);
+        const next = Boolean(enabled);
+        const wasEnabled = target.enabled;
+        target.enabled = next;
+        if (wasEnabled && !next && typeof target.onDisable === 'function') {
+          target.onDisable(context);
+        }
       }
+      return target || null;
     }
 
     /**
-     * Grąžina šiuo metu aktyvių Grinčo trukdžių sąrašą (UI šoninei juostai).
+     * Grąžina visus įregistruotus Grinčo trukdžius (tiek ON, tiek OFF).
+     */
+    getAllSabotages() {
+      return this.sabotages.slice();
+    }
+
+    /**
+     * Grąžina šiuo metu aktyvių (ON) Grinčo trukdžių sąrašą.
      */
     getActiveSabotages() {
       return this.sabotages.filter((item) => item.enabled);
@@ -183,13 +196,65 @@
     }
 
     /**
-     * Piešia trukdžių sluoksnį virš veikėjo (pvz., krentantys objektai, efektai).
+     * Piešia trukdžių sluoksnį virš veikėjo (pvz., krentantys objektai, efektai ir laikmačių ženkliukai).
      */
     renderOverPlayer(ctx, context) {
       for (const sabotage of this.sabotages) {
         if (sabotage.enabled && typeof sabotage.renderOverPlayer === 'function') {
           sabotage.renderOverPlayer(ctx, context);
         }
+      }
+
+      // Virš elfo rodomi aktyvūs laiko indikatoriai (jei veikia keli – vienas šalia kito)
+      const badges = [];
+      for (const sabotage of this.sabotages) {
+        if (sabotage.enabled && typeof sabotage.getOverheadBadge === 'function') {
+          const badge = sabotage.getOverheadBadge(context);
+          if (badge) badges.push(badge);
+        }
+      }
+
+      if (badges.length > 0 && context && context.player) {
+        const p = context.player;
+        const jumpLift = (p.jumpHeight || 0) * 18;
+        const spacing = 28;
+        const startX = p.x - ((badges.length - 1) * spacing) / 2;
+        const baseY = p.y - 30 - jumpLift;
+        const startAngle = -Math.PI / 2;
+
+        badges.forEach((badge, idx) => {
+          const bx = startX + idx * spacing;
+          const ratio = Math.max(0, Math.min(1, badge.ratio || 0));
+
+          ctx.save();
+          ctx.translate(bx, baseY);
+
+          ctx.fillStyle = badge.bgColor || 'rgba(16, 30, 24, 0.88)';
+          ctx.beginPath();
+          ctx.arc(0, 0, 12, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.strokeStyle = badge.trackColor || 'rgba(255, 255, 255, 0.2)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, 12, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.strokeStyle = badge.color || '#8ee886';
+          ctx.lineWidth = 2.2;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.arc(0, 0, 12, startAngle, startAngle + ratio * Math.PI * 2);
+          ctx.stroke();
+
+          ctx.fillStyle = badge.textColor || '#ffffff';
+          ctx.font = '800 11px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(badge.icon || '!', 0, 0.5);
+
+          ctx.restore();
+        });
       }
     }
 
@@ -387,15 +452,6 @@
             ctx.fill();
           }
 
-          // 7. Subtilus šiaurietiškas užrašas pusnies apačioje
-          ctx.font = '700 9.5px system-ui, sans-serif';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillStyle = 'rgba(10, 22, 36, 0.55)';
-          ctx.fillText('❄ KLAMPI PUSNIS', 1, d.ry * 0.72 + 1);
-          ctx.fillStyle = inside ? 'rgba(215, 245, 255, 0.96)' : 'rgba(182, 218, 244, 0.82)';
-          ctx.fillText('❄ KLAMPI PUSNIS', 0, d.ry * 0.72);
-
           ctx.restore();
         }
       },
@@ -570,11 +626,30 @@
             if (ic.timer >= ic.warningDuration) {
               ic.phase = 'falling';
               ic.timer = 0;
+
+              const fallDist = Math.hypot(player.x - ic.x, player.y - ic.y);
+              if (
+                fallDist <= 560 &&
+                context.game &&
+                context.game.audio &&
+                typeof context.game.audio.playIcicleFall === 'function'
+              ) {
+                context.game.audio.playIcicleFall(1 - fallDist / 640);
+              }
             }
           } else if (ic.phase === 'falling') {
             if (ic.timer >= ic.fallDuration) {
               // Varveklis pasiekė žemę – tikriname smūgį į veikėją
               const dist = Math.hypot(player.x - ic.x, player.y - ic.y);
+              if (
+                dist <= 620 &&
+                context.game &&
+                context.game.audio &&
+                typeof context.game.audio.playIcicleShatter === 'function'
+              ) {
+                context.game.audio.playIcicleShatter(1 - dist / 700);
+              }
+
               if (dist <= ic.hitRadius + player.radius * 0.7) {
                 context.damagePlayer(1, 'Varveklis');
                 // Jei praradus 3-ią snaigę įvyko checkpoint respawn ir reset() išvalė masyvą – nutraukiame ciklą
@@ -616,16 +691,10 @@
           ctx.fillRect(zone.x, zone.y, zone.w, zone.h);
 
           ctx.setLineDash([8, 8]);
-          ctx.strokeStyle = 'rgba(155, 224, 255, 0.28)';
-          ctx.lineWidth = 1.6;
+          ctx.strokeStyle = 'rgba(155, 224, 255, 0.22)';
+          ctx.lineWidth = 1.4;
           ctx.strokeRect(zone.x, zone.y, zone.w, zone.h);
           ctx.setLineDash([]);
-
-          ctx.font = '700 10px system-ui, sans-serif';
-          ctx.textAlign = 'left';
-          ctx.textBaseline = 'top';
-          ctx.fillStyle = 'rgba(182, 232, 255, 0.72)';
-          ctx.fillText('▼ VARVEKLIŲ ZONA', zone.x + 10, zone.y + 8);
           ctx.restore();
         }
 
@@ -957,6 +1026,16 @@
             if (c.timer >= c.warningDuration) {
               c.phase = 'falling';
               c.timer = 0;
+
+              const whooshDist = Math.hypot(player.x - c.x, player.y - c.y);
+              if (
+                whooshDist <= 560 &&
+                context.game &&
+                context.game.audio &&
+                typeof context.game.audio.playCoalWhoosh === 'function'
+              ) {
+                context.game.audio.playCoalWhoosh(1 - whooshDist / 640);
+              }
             }
           } else if (c.phase === 'falling') {
             c.spin += dt * 11;
@@ -967,6 +1046,15 @@
 
               // Jei anglis pataiko į veikėją arba sudūžta visai šalia jo – aptemsta matomumas
               const dist = Math.hypot(player.x - c.x, player.y - c.y);
+              if (
+                dist <= 620 &&
+                context.game &&
+                context.game.audio &&
+                typeof context.game.audio.playCoalImpact === 'function'
+              ) {
+                context.game.audio.playCoalImpact(1 - dist / 700);
+              }
+
               if (
                 dist <= c.blastRadius + player.radius * 0.5 &&
                 blindTimer <= 0 &&
@@ -1394,55 +1482,20 @@
 
           ctx.restore();
 
-          // Aiškus mažas užrašas po ženklu
-          ctx.font = '700 9.5px system-ui, sans-serif';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'top';
-          ctx.fillStyle = onCooldown ? 'rgba(170, 190, 206, 0.55)' : 'rgba(182, 244, 174, 0.9)';
-          ctx.fillText('⇄ APVERSTAS ŽENKLAS', 0, 20);
-
           ctx.restore();
         }
       },
 
-      renderOverPlayer(ctx, context) {
-        if (invertTimer <= 0) return;
-
-        const p = context.player;
-        const remainingRatio = Math.max(0, Math.min(1, invertTimer / (invertDuration || 5.0)));
-        const startAngle = -Math.PI / 2;
-
-        ctx.save();
-        ctx.translate(p.x, p.y - 28);
-
-        // Tamsus ženkliuko fonas
-        ctx.fillStyle = 'rgba(16, 30, 24, 0.85)';
-        ctx.beginPath();
-        ctx.arc(0, 0, 12, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Fono žiedas, kad aiškiai matytųsi mažėjanti dalis
-        ctx.strokeStyle = 'rgba(142, 232, 134, 0.2)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(0, 0, 12, 0, Math.PI * 2);
-        ctx.stroke();
-
-        // Žalias laiko indikatorius, mažėjantis kartu su likusiu apvertimo laiku
-        ctx.strokeStyle = '#8ee886';
-        ctx.lineWidth = 2.2;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.arc(0, 0, 12, startAngle, startAngle + remainingRatio * Math.PI * 2);
-        ctx.stroke();
-
-        ctx.fillStyle = '#e7ffdf';
-        ctx.font = '800 11px system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('⇄', 0, 0.5);
-
-        ctx.restore();
+      getOverheadBadge() {
+        if (invertTimer <= 0) return null;
+        return {
+          icon: '⇄',
+          color: '#8ee886',
+          trackColor: 'rgba(142, 232, 134, 0.2)',
+          bgColor: 'rgba(16, 30, 24, 0.88)',
+          textColor: '#e7ffdf',
+          ratio: invertTimer / (invertDuration || 5.0),
+        };
       },
     };
   }
@@ -1634,15 +1687,6 @@
           ctx.fillRect(10.2, 2, 2.8, 3.2);
           ctx.restore();
 
-          // Aiškus užrašas
-          ctx.font = '700 9.5px system-ui, sans-serif';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'top';
-          ctx.fillStyle = 'rgba(10, 18, 28, 0.65)';
-          ctx.fillText('🗝 RAKTO DALIS', 1, 19);
-          ctx.fillStyle = '#ffe28a';
-          ctx.fillText('🗝 RAKTO DALIS', 0, 18);
-
           ctx.restore();
         }
 
@@ -1711,16 +1755,6 @@
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.fillText('🔒', cx, cy + 0.5);
-
-            // Užrašas su rakto dalių skaitikliu
-            const labelY = isVertical ? gate.y - 12 : gate.y - 11;
-            ctx.font = '700 10px system-ui, sans-serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillStyle = 'rgba(8, 16, 26, 0.72)';
-            ctx.fillText(`VARTAI (${count}/${total})`, cx + 1, labelY + 1);
-            ctx.fillStyle = '#ffd978';
-            ctx.fillText(`VARTAI (${count}/${total})`, cx, labelY);
           } else {
             // Atrakinti vartai – atviras praėjimas su šoninėmis kolonomis ir žaliu švytėjimu
             ctx.fillStyle = 'rgba(114, 224, 152, 0.14)';
@@ -1740,13 +1774,6 @@
               ctx.fillRect(gate.x + gate.w - 16, gate.y, 16, gate.h);
               ctx.strokeRect(gate.x + gate.w - 16, gate.y, 16, gate.h);
             }
-
-            const labelY = isVertical ? gate.y - 12 : gate.y - 11;
-            ctx.font = '700 10px system-ui, sans-serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillStyle = '#8cf0ac';
-            ctx.fillText('🔓 ATRAKINTA', cx, labelY);
           }
 
           ctx.restore();
@@ -1943,18 +1970,12 @@
 
         ctx.save();
 
-        // 1. Subtilus trapaus ežero ledo kontūras ir įspėjamasis užrašas
-        ctx.strokeStyle = 'rgba(155, 224, 255, 0.22)';
+        // 1. Subtilus trapaus ežero ledo kontūras
+        ctx.strokeStyle = 'rgba(155, 224, 255, 0.18)';
         ctx.setLineDash([10, 10]);
-        ctx.lineWidth = 1.6;
+        ctx.lineWidth = 1.4;
         ctx.strokeRect(b.x, b.y, b.w, b.h);
         ctx.setLineDash([]);
-
-        ctx.font = '700 10px system-ui, sans-serif';
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'top';
-        ctx.fillStyle = 'rgba(165, 232, 200, 0.8)';
-        ctx.fillText('⚠ TRAPUS LEDAS – EIK ŽALIAIS PĖDSAKAIS', b.x + 158, b.y + 10);
 
         // 2. Saugaus koridoriaus švelnus smaragdinis atspalvis ant ledo
         ctx.lineCap = 'round';
@@ -2340,15 +2361,6 @@
             ctx.lineTo(3.5, 1.5);
             ctx.stroke();
             ctx.restore();
-
-            // Mažas užrašas po liekana
-            ctx.font = '700 9.5px system-ui, sans-serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'top';
-            ctx.fillStyle = 'rgba(10, 14, 20, 0.68)';
-            ctx.fillText('ANGLIS • 📜 RAŠTELIS', 1, 17);
-            ctx.fillStyle = '#e8d49c';
-            ctx.fillText('ANGLIS • 📜 RAŠTELIS', 0, 16);
           }
 
           ctx.restore();
@@ -2470,6 +2482,15 @@
         phaseTimer = typeof settings.initialCalmDuration === 'number' ? settings.initialCalmDuration : 4.5;
         windIntensity = 0;
         moundScale = 0;
+        if (context && context.game && context.game.audio && typeof context.game.audio.setBlizzardIntensity === 'function') {
+          context.game.audio.setBlizzardIntensity(0);
+        }
+      },
+
+      onDisable(context) {
+        if (context && context.game && context.game.audio && typeof context.game.audio.setBlizzardIntensity === 'function') {
+          context.game.audio.setBlizzardIntensity(0);
+        }
       },
 
       getExtraObstacles(context) {
@@ -2494,7 +2515,7 @@
             phase = 'blizzard';
             phaseTimer = settings.blizzardDuration;
             context.showToast(
-              'Užkilo pūga! Ant kelių supustyti sniego kauburiai – peršok juos su Space.',
+              'Pakilo pūga! Ant kelių supustyti sniego kauburiai – peršok juos su Space.',
               'warning'
             );
           }
@@ -2515,6 +2536,11 @@
             windIntensity = 0;
             moundScale = 0;
           }
+        }
+
+        // Sinchronizuojame pūgos / stipraus vėjo garsą su pūgos intensyvumu
+        if (context.game && context.game.audio && typeof context.game.audio.setBlizzardIntensity === 'function') {
+          context.game.audio.setBlizzardIntensity(windIntensity);
         }
 
         // Atnaujiname pūgos vėjo daleles
@@ -2587,17 +2613,6 @@
             ctx.beginPath();
             ctx.ellipse(lx - 1, ly - 1, rx * 0.68, ry * 0.62, 0, Math.PI * 1.05, Math.PI * 1.9);
             ctx.stroke();
-          }
-
-          // Kompaktiška šuolio užuomina
-          if (moundScale >= 0.45) {
-            ctx.font = '700 9px system-ui, sans-serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillStyle = 'rgba(8, 18, 30, 0.72)';
-            ctx.fillText('▲ SPACE', 1, hh + 12);
-            ctx.fillStyle = '#d6f1ff';
-            ctx.fillText('▲ SPACE', 0, hh + 11);
           }
 
           ctx.restore();
@@ -2842,15 +2857,6 @@
             ctx.fill();
           }
 
-          // Aiškus užrašas
-          ctx.font = '700 9.5px system-ui, sans-serif';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillStyle = 'rgba(8, 22, 14, 0.72)';
-          ctx.fillText('☠ ŽALIAS RŪKAS', 1, cloud.r * 0.85 + 1);
-          ctx.fillStyle = '#b4ffc2';
-          ctx.fillText('☠ ŽALIAS RŪKAS', 0, cloud.r * 0.85);
-
           ctx.restore();
         }
       },
@@ -2893,6 +2899,363 @@
   }
 
   /**
+   * 10 trukdis (gr. 11 d.) – Šviesos bijantys šikšnosparniai.
+   * Grinčo oloje skraido šikšnosparniai, kurie be šviesos atima 1 snaigę.
+   * Prie olos įėjimo padėtas švytintis žibintas (9 s), kurio šviesos rato
+   * šikšnosparniai bijo ir traukiasi, leisdami saugiai praeiti.
+   */
+  function createCaveBatsSabotage() {
+    let bats = [];
+    let lanternTimer = 0;
+    let lanternDuration = 9.0;
+    let lanternAvailable = true;
+    let lanternRespawnTimer = 0;
+
+    function buildBats(config) {
+      const defs = (config && config.CAVE_BATS) || [];
+      return defs.map((b) => ({
+        id: b.id,
+        homeX: b.x,
+        homeY: b.y,
+        x: b.x,
+        y: b.y,
+        patrolRx: b.patrolRx || 50,
+        patrolRy: b.patrolRy || 40,
+        phase: b.phase || 0,
+        frightened: false,
+        facingX: 1,
+      }));
+    }
+
+    return {
+      id: 'grinch-10-cave-bats',
+      day: 11,
+      name: 'Šviesos bijantys šikšnosparniai',
+      shortDescription: 'Oloje skraidantys šikšnosparniai atima 1 snaigę – juos nubaido prie įėjimo paimtas žibintas (9 s).',
+      enabled: true,
+
+      init(context) {
+        bats = buildBats(context && context.config);
+        lanternTimer = 0;
+        lanternAvailable = true;
+        lanternRespawnTimer = 0;
+      },
+
+      reset(context) {
+        bats = buildBats(context && context.config);
+        lanternTimer = 0;
+        lanternAvailable = true;
+        lanternRespawnTimer = 0;
+      },
+
+      update(dt, context) {
+        const settings = context.config.CAVE_BATS_SETTINGS || {
+          lanternDuration: 9.0,
+          lanternRespawnDelay: 4.0,
+          lanternCollectRadius: 30,
+          lightRadius: 138,
+          batRadius: 14,
+          batPatrolSpeed: 1.55,
+          batChaseSpeed: 105,
+          batFleeSpeed: 215,
+          batAggroRadius: 145,
+          batMaxLeash: 145,
+        };
+        const lantern = context.config.CAVE_LANTERN || { x: 1645, y: 555 };
+        const player = context.player;
+        const t = context.game.elapsedVisualTime;
+
+        if (bats.length === 0) {
+          bats = buildBats(context.config);
+        }
+
+        // 1. Žibinto degimo laikmatis – jam pasibaigus žibintas prie įėjimo iškart vėl užsidega
+        if (lanternTimer > 0) {
+          lanternTimer = Math.max(0, lanternTimer - dt);
+          if (lanternTimer === 0) {
+            lanternAvailable = true;
+            lanternRespawnTimer = 0;
+            context.showToast(
+              'Olos žibintas užgeso! Prie įėjimo jis jau vėl dega – gali pasiimti iš naujo.',
+              'warning'
+            );
+          }
+        }
+
+        // 2. Žibinto paėmimas
+        if (lanternAvailable) {
+          const distLantern = Math.hypot(player.x - lantern.x, player.y - lantern.y);
+          if (distLantern <= settings.lanternCollectRadius + player.radius * 0.5) {
+            lanternAvailable = false;
+            lanternDuration = settings.lanternDuration;
+            lanternTimer = settings.lanternDuration;
+            lanternRespawnTimer = 0;
+
+            if (context.game && context.game.audio && typeof context.game.audio.playCheckpoint === 'function') {
+              context.game.audio.playCheckpoint();
+            }
+            context.showToast(
+              `Paėmei olos žibintą! ${Math.round(settings.lanternDuration)} s šviesa nubaidys šikšnosparnius.`,
+              'gold'
+            );
+          }
+        }
+
+        // 3. Šikšnosparnių elgsena (su šviesa bėga, be šviesos saugo olą ir daro žalą)
+        const hasLight = lanternTimer > 0;
+        const fleeThreshold = settings.lightRadius + 38;
+        const inCave = player.x >= 1480 && player.y <= 740;
+
+        for (const bat of bats) {
+          const targetX = bat.homeX + Math.cos(t * settings.batPatrolSpeed + bat.phase) * bat.patrolRx;
+          const targetY = bat.homeY + Math.sin(t * settings.batPatrolSpeed * 1.25 + bat.phase) * bat.patrolRy;
+
+          const dxP = bat.x - player.x;
+          const dyP = bat.y - player.y;
+          const distP = Math.hypot(dxP, dyP) || 0.001;
+
+          if (hasLight && distP < fleeThreshold) {
+            // Bijo žibinto šviesos – traukiasi tolyn nuo šviesos rato
+            bat.frightened = true;
+            const nx = dxP / distP;
+            const ny = dyP / distP;
+            bat.x += nx * settings.batFleeSpeed * dt;
+            bat.y += ny * settings.batFleeSpeed * dt;
+            bat.facingX = nx >= 0 ? 1 : -1;
+          } else {
+            bat.frightened = false;
+
+            if (!hasLight && inCave && distP < settings.batAggroRadius) {
+              // Be šviesos skrenda link veikėjo (neperžengdamas savo olos patrulio ribos)
+              const toPlayerX = (player.x - bat.x) / distP;
+              const toPlayerY = (player.y - bat.y) / distP;
+              bat.x += toPlayerX * settings.batChaseSpeed * dt;
+              bat.y += toPlayerY * settings.batChaseSpeed * dt;
+              bat.facingX = toPlayerX >= 0 ? 1 : -1;
+            } else {
+              // Ramiai grįžta į patruliavimo trajektoriją
+              const toPatrolX = targetX - bat.x;
+              const toPatrolY = targetY - bat.y;
+              bat.x += toPatrolX * Math.min(1, dt * 3.2);
+              bat.y += toPatrolY * Math.min(1, dt * 3.2);
+              if (Math.abs(toPatrolX) > 1) bat.facingX = toPatrolX >= 0 ? 1 : -1;
+            }
+          }
+
+          // Išlaikome šikšnosparnius olos ribose, kad neišskristų per sienas ar prie checkpoint'o
+          const leashDx = bat.x - bat.homeX;
+          const leashDy = bat.y - bat.homeY;
+          const leashDist = Math.hypot(leashDx, leashDy);
+          if (leashDist > settings.batMaxLeash) {
+            bat.x = bat.homeX + (leashDx / leashDist) * settings.batMaxLeash;
+            bat.y = bat.homeY + (leashDy / leashDist) * settings.batMaxLeash;
+          }
+          bat.x = Math.max(1660, Math.min(2085, bat.x));
+          bat.y = Math.max(125, Math.min(605, bat.y));
+
+          // Žala tik tada, kai žibintas NEDEGTA
+          if (!hasLight) {
+            const hitDist = Math.hypot(player.x - bat.x, player.y - bat.y);
+            if (hitDist <= settings.batRadius + player.radius * 0.72) {
+              const hit = context.damagePlayer(1, 'Šikšnosparnis');
+              if (hit && lanternTimer === 0 && !inCave) return;
+              // Jei įvyko checkpoint respawn, nutraukiame ciklą saugiai
+              if (hit && context.player.x < 1620) return;
+            }
+          }
+        }
+      },
+
+      getStatusLabel() {
+        return lanternTimer > 0 ? `🏮 Žibintas (${lanternTimer.toFixed(1)} s)` : null;
+      },
+
+      getOverheadBadge() {
+        if (lanternTimer <= 0) return null;
+        return {
+          icon: '🏮',
+          color: '#ffd56b',
+          trackColor: 'rgba(255, 213, 107, 0.22)',
+          bgColor: 'rgba(34, 24, 12, 0.88)',
+          textColor: '#fff5d1',
+          ratio: lanternTimer / (lanternDuration || 9.0),
+        };
+      },
+
+      renderUnderPlayer(ctx, context) {
+        const settings = context.config.CAVE_BATS_SETTINGS || { lightRadius: 138, lanternRespawnDelay: 4.0 };
+        const lantern = context.config.CAVE_LANTERN || { x: 1645, y: 555 };
+        const t = context.game.elapsedVisualTime;
+
+        // 1. Šiltas šviesos ratas aplink veikėją, kai žibintas dega
+        if (lanternTimer > 0) {
+          const p = context.player;
+          const flicker = 0.94 + 0.06 * Math.sin(t * 15);
+          const lowPulse = lanternTimer < 2.0 ? 0.65 + 0.35 * Math.sin(t * 14) : 1;
+          const r = settings.lightRadius * flicker;
+
+          ctx.save();
+          const glow = ctx.createRadialGradient(p.x, p.y, 12, p.x, p.y, r);
+          glow.addColorStop(0, `rgba(255, 232, 146, ${0.34 * lowPulse})`);
+          glow.addColorStop(0.55, `rgba(248, 198, 86, ${0.18 * lowPulse})`);
+          glow.addColorStop(1, 'rgba(248, 198, 86, 0)');
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.setLineDash([8, 8]);
+          ctx.strokeStyle = `rgba(255, 220, 120, ${0.42 * lowPulse})`;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+        }
+
+        // 2. Olos žibintas prie įėjimo (aktyvus arba atsistatantis)
+        ctx.save();
+        ctx.translate(lantern.x, lantern.y);
+
+        if (lanternAvailable) {
+          const bob = Math.sin(t * 3.0) * 3;
+          const pulse = 0.5 + 0.5 * Math.sin(t * 4.2);
+
+          // Šilta auksinė aura
+          const aura = ctx.createRadialGradient(0, bob, 4, 0, bob, 44);
+          aura.addColorStop(0, `rgba(255, 224, 122, ${0.58 + pulse * 0.22})`);
+          aura.addColorStop(0.6, 'rgba(245, 180, 62, 0.2)');
+          aura.addColorStop(1, 'rgba(245, 180, 62, 0)');
+          ctx.fillStyle = aura;
+          ctx.beginPath();
+          ctx.arc(0, bob, 44, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Šešėlis
+          ctx.fillStyle = 'rgba(4, 10, 18, 0.42)';
+          ctx.beginPath();
+          ctx.ellipse(0, 14, 11, 5, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Žibinto korpusas ir liepsna
+          ctx.save();
+          ctx.translate(0, bob);
+
+          // Viršutinis lankelis
+          ctx.strokeStyle = '#d9a441';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, -10, 5, Math.PI, 0);
+          ctx.stroke();
+
+          // Žibinto stiklas
+          ctx.fillStyle = '#ffe58f';
+          ctx.fillRect(-7, -8, 14, 16);
+          ctx.strokeStyle = '#6b471b';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(-7, -8, 14, 16);
+
+          // Švytinti liepsnelė viduje
+          ctx.fillStyle = '#fff9db';
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 3.2, 5.2, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Stogelis ir pagrindas
+          ctx.fillStyle = '#5c3c18';
+          ctx.fillRect(-9, -10, 18, 3);
+          ctx.fillRect(-9, 8, 18, 3);
+          ctx.restore();
+        } else {
+          // Tuščias žibinto laikiklis, kol žibintas nešamas
+          ctx.strokeStyle = 'rgba(255, 214, 112, 0.22)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, 14, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      },
+
+      renderOverPlayer(ctx, context) {
+        const t = context.game.elapsedVisualTime;
+
+        for (const bat of bats) {
+          const flapSpeed = bat.frightened ? 24 : 13;
+          const flap = Math.sin(t * flapSpeed + bat.phase);
+          const wingY = flap * 8;
+
+          ctx.save();
+          ctx.translate(bat.x, bat.y);
+
+          // Šešėlis ant olos grindų
+          ctx.fillStyle = 'rgba(4, 8, 14, 0.42)';
+          ctx.beginPath();
+          ctx.ellipse(0, 15, 11, 4.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Sparnai
+          ctx.fillStyle = bat.frightened ? '#4a3d66' : '#261e36';
+          ctx.strokeStyle = bat.frightened ? '#b59ce8' : '#65518a';
+          ctx.lineWidth = 1.4;
+
+          // Kairysis sparnas
+          ctx.beginPath();
+          ctx.moveTo(-2, 0);
+          ctx.quadraticCurveTo(-13, -10 + wingY, -21, -2 + wingY * 0.7);
+          ctx.quadraticCurveTo(-14, 6 + wingY * 0.3, -2, 4);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Dešinysis sparnas
+          ctx.beginPath();
+          ctx.moveTo(2, 0);
+          ctx.quadraticCurveTo(13, -10 + wingY, 21, -2 + wingY * 0.7);
+          ctx.quadraticCurveTo(14, 6 + wingY * 0.3, 2, 4);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Kūnelis ir ausytės
+          ctx.fillStyle = '#1b1526';
+          ctx.beginPath();
+          ctx.ellipse(0, 1, 6.5, 7.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.beginPath();
+          ctx.moveTo(-4, -5);
+          ctx.lineTo(-6, -11);
+          ctx.lineTo(-1, -6);
+          ctx.moveTo(4, -5);
+          ctx.lineTo(6, -11);
+          ctx.lineTo(1, -6);
+          ctx.fill();
+
+          // Švytinčios akytės (raudonos kai pavojingas, blyškiai geltonos kai išsigandęs šviesos)
+          ctx.fillStyle = bat.frightened ? '#fff0a6' : '#ff5e6c';
+          ctx.beginPath();
+          ctx.arc(-2.4, -1, 1.5, 0, Math.PI * 2);
+          ctx.arc(2.4, -1, 1.5, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (bat.frightened) {
+            ctx.fillStyle = '#ffe58f';
+            ctx.font = '800 10px system-ui, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'bottom';
+            ctx.fillText('!', 0, -12);
+          }
+
+          ctx.restore();
+        }
+      },
+    };
+  }
+
+  /**
    * Užregistruoja visus šiuo metu įgyvendintus Grinčo trukdžius.
    * Kiekvienas naujas trukdis pridedamas čia vienu `manager.register(...)` skambučiu.
    */
@@ -2906,6 +3269,7 @@
     manager.register(createFakeShardsSabotage());
     manager.register(createBlizzardMoundsSabotage());
     manager.register(createGreenFogSabotage());
+    manager.register(createCaveBatsSabotage());
   }
 
   StolenStar.SabotageManager = SabotageManager;

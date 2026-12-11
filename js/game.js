@@ -259,6 +259,7 @@
         btnVictoryRestart: document.getElementById('btn-victory-restart'),
         btnDefeatRestart: document.getElementById('btn-defeat-restart'),
         btnHudRestart: document.getElementById('btn-hud-restart'),
+        btnToggleMusic: document.getElementById('btn-toggle-music'),
         btnToggleSfx: document.getElementById('btn-toggle-sfx'),
         btnTestDamage: document.getElementById('btn-test-damage'),
         btnTestTimeout: document.getElementById('btn-test-timeout'),
@@ -435,7 +436,15 @@
       this.ui.btnDefeatRestart.addEventListener('click', () => this.restartGame());
       this.ui.btnHudRestart.addEventListener('click', () => this.restartGame());
 
-      // Garso jungiklis HUD juostoje
+      // Muzikos ir garso jungikliai HUD juostoje
+      if (this.ui.btnToggleMusic) {
+        this.ui.btnToggleMusic.addEventListener('click', () => {
+          const enabled = this.audio.toggleMusic();
+          this.ui.btnToggleMusic.textContent = enabled ? '🎵' : '🔕';
+          this.ui.btnToggleMusic.setAttribute('aria-pressed', String(enabled));
+        });
+      }
+
       this.ui.btnToggleSfx.addEventListener('click', () => {
         const enabled = this.audio.toggleSfx();
         this.ui.btnToggleSfx.textContent = enabled ? '🔊' : '🔇';
@@ -483,6 +492,8 @@
       if (document.activeElement && typeof document.activeElement.blur === 'function') {
         document.activeElement.blur();
       }
+      this.audio.startMusic();
+      this.audio.setMusicDucked(false);
       this.showToast('Ekspedicija prasidėjo! Sek žalius pėdsakus ir ieškok šukių.', 'gold');
       this.updateHud();
     }
@@ -496,6 +507,9 @@
       this.renderSidebarClues();
       this.hideAllModals();
       this.state = GAME_STATE.PLAYING;
+      this.audio.setBlizzardIntensity(0);
+      this.audio.startMusic();
+      this.audio.setMusicDucked(false);
       this.updateHud();
       this.showToast('Ekspedicija paleista iš naujo. Laikas atstatytas į 60:00.', 'gold');
     }
@@ -636,6 +650,8 @@
       this.keys.clear();
 
       this.state = GAME_STATE.STORY_CARD;
+      this.audio.setBlizzardIntensity(0);
+      this.audio.setMusicDucked(true);
       this.typewriter.activeShard = shard;
       this.typewriter.fullText = shard.storyText;
       this.typewriter.visibleChars = 0;
@@ -690,6 +706,7 @@
       if (document.activeElement && typeof document.activeElement.blur === 'function') {
         document.activeElement.blur();
       }
+      this.audio.setMusicDucked(false);
 
       // Patikriname pergalės sąlygą (visos aktyvios MVP šukės surinktos)
       const activeShards = this.getActiveMvpShards();
@@ -707,6 +724,8 @@
     triggerVictory() {
       this.state = GAME_STATE.VICTORY;
       this.keys.clear();
+      this.audio.setBlizzardIntensity(0);
+      this.audio.setMusicDucked(true);
       this.audio.playVictory();
 
       const elapsed = CONFIG.TOTAL_TIME_SECONDS - this.remainingTime;
@@ -736,6 +755,8 @@
       this.state = GAME_STATE.DEFEAT;
       this.remainingTime = 0;
       this.keys.clear();
+      this.audio.setBlizzardIntensity(0);
+      this.audio.setMusicDucked(true);
       this.audio.playDefeat();
 
       const collected = this.getCollectedShardsCount();
@@ -976,16 +997,23 @@
       this.ui.shards.textContent = `${this.getCollectedShardsCount()}/${CONFIG.TOTAL_SHARDS_COUNT}`;
 
       if (this.ui.keys) {
-        let keyProg = { collected: 0, total: (CONFIG.KEY_PIECES || []).length || 3 };
+        let keyProg = null;
         for (const sab of this.sabotageManager.getActiveSabotages()) {
           if (typeof sab.getKeyProgress === 'function') {
             keyProg = sab.getKeyProgress();
             break;
           }
         }
-        this.ui.keys.textContent = `${keyProg.collected}/${keyProg.total}`;
-        if (this.ui.keyChip) {
-          this.ui.keyChip.classList.toggle('is-unlocked', keyProg.collected >= keyProg.total);
+        if (keyProg) {
+          this.ui.keys.textContent = `${keyProg.collected}/${keyProg.total}`;
+          if (this.ui.keyChip) {
+            this.ui.keyChip.classList.toggle('is-unlocked', keyProg.collected >= keyProg.total);
+          }
+        } else {
+          this.ui.keys.textContent = 'Atvira';
+          if (this.ui.keyChip) {
+            this.ui.keyChip.classList.add('is-unlocked');
+          }
         }
       }
 
@@ -1017,10 +1045,10 @@
     }
 
     renderSidebarSabotages() {
-      const active = this.sabotageManager.getActiveSabotages();
-      this.ui.sabotageCount.textContent = `${active.length}/${CONFIG.TOTAL_PLANNED_SABOTAGES}`;
+      const all = this.sabotageManager.getAllSabotages();
+      this.ui.sabotageCount.textContent = `${all.length}/${CONFIG.TOTAL_PLANNED_SABOTAGES}`;
 
-      if (active.length === 0) {
+      if (all.length === 0) {
         this.ui.sabotageList.innerHTML = `
           <p class="empty-state">
             MVP karkasas be Grinčo trukdžių. Pirmieji trukdžiai (1–21) bus registruojami modulyje <code>js/sabotage.js</code>.
@@ -1029,19 +1057,70 @@
         return;
       }
 
-      this.ui.sabotageList.innerHTML = active
-        .map(
-          (item) => `
-          <article class="sabotage-item">
-            <div class="sabotage-item-title">
-              <span>${item.name}</span>
-              ${item.day ? `<span>Gr. ${item.day} d.</span>` : ''}
-            </div>
-            <p class="sabotage-item-desc">${item.shortDescription}</p>
-          </article>
-        `
-        )
-        .join('');
+      this.ui.sabotageList.innerHTML = '';
+      for (const item of all) {
+        const card = document.createElement('article');
+        card.className = `sabotage-item${item.enabled ? '' : ' is-disabled'}`;
+
+        const titleRow = document.createElement('div');
+        titleRow.className = 'sabotage-item-title';
+
+        const nameEl = document.createElement('span');
+        nameEl.className = 'sabotage-item-name';
+        nameEl.textContent = item.name;
+
+        const metaEl = document.createElement('div');
+        metaEl.className = 'sabotage-item-meta';
+
+        if (item.day) {
+          const dayEl = document.createElement('span');
+          dayEl.className = 'sabotage-item-day';
+          dayEl.textContent = `Gr. ${item.day} d.`;
+          metaEl.appendChild(dayEl);
+        }
+
+        const toggleBtn = document.createElement('button');
+        toggleBtn.type = 'button';
+        toggleBtn.className = `sabotage-toggle ${item.enabled ? 'is-on' : 'is-off'}`;
+        toggleBtn.textContent = item.enabled ? 'ON' : 'OFF';
+        toggleBtn.setAttribute('aria-pressed', String(item.enabled));
+        toggleBtn.title = item.enabled
+          ? `Išjungti trukdį „${item.name}“`
+          : `Įjungti trukdį „${item.name}“`;
+
+        toggleBtn.addEventListener('click', () => {
+          const nextState = !item.enabled;
+          const sctx = this.getSabotageContext();
+          this.sabotageManager.setEnabled(item.id, nextState, sctx);
+          this.currentSpeedMultiplier = this.sabotageManager.computeSpeedMultiplier(sctx);
+          this.renderSidebarSabotages();
+          this.updateHud();
+          if (document.activeElement && typeof document.activeElement.blur === 'function') {
+            document.activeElement.blur();
+          }
+
+          if (item.id === 'grinch-05-locked-gate' && !nextState) {
+            this.showToast(`„${item.name}“ išjungtas (OFF) – Grinčo olos vartai atviri.`, 'default');
+          } else {
+            this.showToast(
+              `„${item.name}“ ${nextState ? 'įjungtas (ON)' : 'išjungtas (OFF)'}.`,
+              nextState ? 'warning' : 'default'
+            );
+          }
+        });
+
+        metaEl.appendChild(toggleBtn);
+        titleRow.appendChild(nameEl);
+        titleRow.appendChild(metaEl);
+
+        const descEl = document.createElement('p');
+        descEl.className = 'sabotage-item-desc';
+        descEl.textContent = item.shortDescription;
+
+        card.appendChild(titleRow);
+        card.appendChild(descEl);
+        this.ui.sabotageList.appendChild(card);
+      }
     }
 
     renderSidebarClues() {
@@ -1110,8 +1189,6 @@
       this.renderCheckpoints(ctx);
       this.renderShards(ctx);
       this.renderObstacles(ctx);
-      this.renderZoneLabels(ctx);
-      this.renderCheckpointLabels(ctx);
       this.renderPlayer(ctx);
 
       this.sabotageManager.renderOverPlayer(ctx, sabotageContext);
@@ -1484,10 +1561,12 @@
           ctx.fillRect(obs.x + 48, obs.y + obs.h + 2, 52, 22);
           ctx.fillRect(obs.x + obs.w - 102, obs.y + obs.h + 2, 52, 22);
 
-          ctx.font = '700 13px Cinzel, Georgia, serif';
-          ctx.textAlign = 'center';
-          ctx.fillStyle = '#fff2d2';
-          ctx.fillText('KALĖDŲ SENELIO DIRBTUVĖS', obs.x + obs.w / 2, obs.y + obs.h / 2 + 5);
+          // Kaminas ant stogo (švari grafika be teksto)
+          ctx.fillStyle = '#3d1c1e';
+          ctx.fillRect(obs.x + obs.w - 48, obs.y + 18, 26, 26);
+          ctx.strokeStyle = '#d7ebfa';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(obs.x + obs.w - 48, obs.y + 18, 26, 26);
         } else if (obs.kind === 'fence') {
           ctx.fillStyle = '#5c4230';
           roundedRectPath(ctx, obs.x, obs.y, obs.w, obs.h, 6);
