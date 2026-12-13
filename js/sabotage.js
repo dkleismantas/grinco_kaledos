@@ -5,10 +5,10 @@
  * (gruodžio 2–22 d.) nekeičiant pagrindinio judėjimo ar žaidimo ciklo kodo.
  *
  * MVP būsena:
- * - Įgyvendinti 1–10 Grinčo trukdžiai: „Klampios pusnys“, „Varvekliai“, „Anglių lietus“,
+ * - Įgyvendinti 1–11 Grinčo trukdžiai: „Klampios pusnys“, „Varvekliai“, „Anglių lietus“,
  *   „Apversti ženklai“, „Užrakinti vartai ir 3 rakto dalys“, „Žali pėdsakai ant ledo“,
- *   „Sumaišytos šukės“, „Pūga ir sniego kauburiai“, „Žalias rūkas“ ir „Šviesos bijantys
- *   šikšnosparniai“ (registruojami per `registerSabotages`). 11–21 trukdžiai dar neįgyvendinti.
+ *   „Sumaišytos šukės“, „Pūga ir sniego kauburiai“, „Žalias rūkas“, „Šviesos bijantys
+ *   šikšnosparniai“ ir „Ledo kerai“ (registruojami per `registerSabotages`). 12–21 trukdžiai dar neįgyvendinti.
  * - `computeSpeedMultiplier(context)` grąžina 1.0, kol veikėjas nestovi pusnyje.
  * - Neprivalomi `getStatusLabel`, `getOverheadBadge`, `transformInput`, `getExtraObstacles` ir
  *   `renderScreenOverlay` leidžia trukdžiams keisti valdymą, kliūtis, HUD ir ekrano efektus.
@@ -3256,6 +3256,304 @@
   }
 
   /**
+   * 11 trukdis (gr. 12 d.) – Ledo kerai.
+   * Užburto eglių miško eglės veikėjui priartėjus trumpam sustingsta į melsvą ledą
+   * ir paleidžia aštrias ledo adatas (vėduokle), kurias galima apeiti arba peršokti
+   * su Space. Kiekviena eglė po šūvio turi ~5.2 s atvėsimo laiką.
+   */
+  function createFrostPinesSabotage() {
+    let pines = [];
+    let needles = [];
+    let statusTimer = 0;
+
+    function buildForestPines(config) {
+      const settings = (config && config.FROST_PINES_SETTINGS) || {};
+      const bounds = settings.forestBounds || { x: 0, y: 0, w: 940, h: 820 };
+      const obstacles = (config && config.OBSTACLES) || [];
+      return obstacles
+        .filter((obs) => obs.kind === 'pine' && isPointInRect(bounds, obs.x, obs.y, 0))
+        .map((obs, idx) => ({
+          id: `frost-pine-${idx}`,
+          x: obs.x,
+          y: obs.y,
+          r: obs.r,
+          state: 'idle', // 'idle' -> 'charging' -> 'cooldown'
+          timer: 0,
+          frozenTimer: 0,
+          aimAngle: 0,
+        }));
+    }
+
+    function hitsOtherObstacle(x, y, obstacles, sourcePine) {
+      for (const obs of obstacles) {
+        if (obs.kind === 'pine' && obs.x === sourcePine.x && obs.y === sourcePine.y) continue;
+        if (obs.shape === 'circle') {
+          if (Math.hypot(x - obs.x, y - obs.y) < obs.r) return true;
+        } else if (obs.shape === 'rect') {
+          if (x >= obs.x && x <= obs.x + obs.w && y >= obs.y && y <= obs.y + obs.h) return true;
+        }
+      }
+      return false;
+    }
+
+    return {
+      id: 'grinch-11-frost-pines',
+      day: 12,
+      name: 'Ledo kerai',
+      shortDescription: 'Eglių miške praeinant pro eglę, ji sustingsta į ledą ir paleidžia aštrias ledo adatas.',
+      enabled: true,
+
+      init(context) {
+        pines = buildForestPines(context && context.config);
+        needles = [];
+        statusTimer = 0;
+      },
+
+      reset(context) {
+        pines = buildForestPines(context && context.config);
+        needles = [];
+        statusTimer = 0;
+      },
+
+      onDisable() {
+        needles = [];
+        statusTimer = 0;
+        for (const pine of pines) {
+          pine.state = 'idle';
+          pine.timer = 0;
+          pine.frozenTimer = 0;
+        }
+      },
+
+      update(dt, context) {
+        const settings = context.config.FROST_PINES_SETTINGS || {
+          triggerExtraRadius: 96,
+          chargeDuration: 0.65,
+          frozenVisualDuration: 1.5,
+          cooldownDuration: 5.2,
+          needleCount: 3,
+          needleSpreadRad: 0.34,
+          needleSpeed: 245,
+          needleMaxRange: 300,
+          needleRadius: 7,
+        };
+        const player = context.player;
+        const obstacles = context.config.OBSTACLES || [];
+
+        if (pines.length === 0) {
+          pines = buildForestPines(context.config);
+        }
+
+        if (statusTimer > 0) {
+          statusTimer = Math.max(0, statusTimer - dt);
+        }
+
+        // 1. Atnaujiname užkerėtų eglių būsenas
+        for (const pine of pines) {
+          if (pine.frozenTimer > 0) {
+            pine.frozenTimer = Math.max(0, pine.frozenTimer - dt);
+          }
+
+          if (pine.state === 'idle') {
+            const dist = Math.hypot(player.x - pine.x, player.y - pine.y);
+            if (dist <= pine.r + settings.triggerExtraRadius) {
+              pine.state = 'charging';
+              pine.timer = 0;
+              pine.aimAngle = Math.atan2(player.y - pine.y, player.x - pine.x);
+              statusTimer = 2.6;
+
+              if (context.game && context.game.audio && typeof context.game.audio.playTone === 'function') {
+                context.game.audio.playTone(1320, 0.09, 'sine', 0.032, 0);
+                context.game.audio.playTone(1760, 0.11, 'triangle', 0.028, 0.04);
+              }
+            }
+          } else if (pine.state === 'charging') {
+            pine.timer += dt;
+            // Švelniai seka kryptį pirmąją įkrovimo dalį, tada užfiksuoja, kad būtų sąžininga išvengti
+            if (pine.timer < settings.chargeDuration * 0.55) {
+              pine.aimAngle = Math.atan2(player.y - pine.y, player.x - pine.x);
+            }
+
+            if (pine.timer >= settings.chargeDuration) {
+              pine.state = 'cooldown';
+              pine.timer = settings.cooldownDuration;
+              pine.frozenTimer = settings.frozenVisualDuration;
+
+              const count = settings.needleCount || 3;
+              const spread = settings.needleSpreadRad || 0.34;
+              const half = (count - 1) / 2;
+
+              for (let k = 0; k < count; k++) {
+                const ang = pine.aimAngle + (k - half) * spread;
+                const spawnDist = pine.r + 6;
+                needles.push({
+                  x: pine.x + Math.cos(ang) * spawnDist,
+                  y: pine.y + Math.sin(ang) * spawnDist,
+                  vx: Math.cos(ang) * settings.needleSpeed,
+                  vy: Math.sin(ang) * settings.needleSpeed,
+                  angle: ang,
+                  traveled: 0,
+                  maxRange: settings.needleMaxRange,
+                  radius: settings.needleRadius,
+                  sourcePine: pine,
+                });
+              }
+
+              if (context.game && context.game.audio && typeof context.game.audio.playIcicleFall === 'function') {
+                context.game.audio.playIcicleFall(0.72);
+              }
+            }
+          } else if (pine.state === 'cooldown') {
+            pine.timer -= dt;
+            if (pine.timer <= 0) {
+              pine.state = 'idle';
+              pine.timer = 0;
+            }
+          }
+        }
+
+        // 2. Atnaujiname skriejančias ledo adatas
+        for (let i = needles.length - 1; i >= 0; i--) {
+          const n = needles[i];
+          if (!n) continue;
+
+          const stepX = n.vx * dt;
+          const stepY = n.vy * dt;
+          n.x += stepX;
+          n.y += stepY;
+          n.traveled += Math.hypot(stepX, stepY);
+
+          // Jei pasiekė nuotolį ar atsitrenkė į kliūtį – adata sunyksta
+          if (n.traveled >= n.maxRange || hitsOtherObstacle(n.x, n.y, obstacles, n.sourcePine)) {
+            needles.splice(i, 1);
+            continue;
+          }
+
+          // Šuolio metu (Space) veikėjas gali peršokti per ledo adatas
+          const airborne = player.isJumping && (player.jumpHeight || 0) > 0.22;
+          if (!airborne) {
+            const dist = Math.hypot(player.x - n.x, player.y - n.y);
+            if (dist <= n.radius + player.radius * 0.72) {
+              needles.splice(i, 1);
+              context.damagePlayer(1, 'Ledo adata');
+              // Saugiklis, jei praradus 3-ią snaigę įvyko checkpoint respawn ir reset() išvalė masyvą
+              if (needles.length === 0) return;
+            }
+          }
+        }
+      },
+
+      getStatusLabel() {
+        return statusTimer > 0 ? 'Ledo kerai' : null;
+      },
+
+      renderOverPlayer(ctx, context) {
+        const settings = context.config.FROST_PINES_SETTINGS || {
+          chargeDuration: 0.65,
+          frozenVisualDuration: 1.5,
+        };
+        const t = context.game.elapsedVisualTime;
+
+        // 1. Apledėjusių / užkerėtų eglių efektas virš įprastų eglių
+        for (const pine of pines) {
+          if (pine.state !== 'charging' && pine.frozenTimer <= 0) continue;
+
+          let frostAlpha = 0;
+          let chargeProgress = 0;
+          if (pine.state === 'charging') {
+            chargeProgress = Math.min(1, pine.timer / (settings.chargeDuration || 0.65));
+            frostAlpha = 0.35 + chargeProgress * 0.65;
+          } else {
+            frostAlpha = Math.min(1, pine.frozenTimer / (settings.frozenVisualDuration || 1.5));
+          }
+
+          ctx.save();
+          ctx.translate(pine.x, pine.y);
+
+          // Besiplečiantis šalčio bangos žiedas įkrovimo metu
+          if (pine.state === 'charging') {
+            const ringR = pine.r + 6 + chargeProgress * 24;
+            ctx.strokeStyle = `rgba(148, 232, 255, ${(1 - chargeProgress * 0.45) * 0.85})`;
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // Krypties blyksnis į šūvio pusę
+            const tipX = Math.cos(pine.aimAngle) * (pine.r + 14);
+            const tipY = Math.sin(pine.aimAngle) * (pine.r + 14);
+            ctx.strokeStyle = `rgba(210, 246, 255, ${0.45 + chargeProgress * 0.5})`;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(pine.aimAngle) * (pine.r * 0.5), Math.sin(pine.aimAngle) * (pine.r * 0.5));
+            ctx.lineTo(tipX, tipY);
+            ctx.stroke();
+          }
+
+          // Melsva ledo danga ant pačios eglės
+          ctx.globalAlpha = frostAlpha;
+          const iceGrad = ctx.createRadialGradient(-pine.r * 0.2, -pine.r * 0.25, 4, 0, 0, pine.r);
+          iceGrad.addColorStop(0, '#eefaff');
+          iceGrad.addColorStop(0.45, '#9ce0ff');
+          iceGrad.addColorStop(1, '#3b88b5');
+          ctx.fillStyle = iceGrad;
+          ctx.beginPath();
+          ctx.arc(0, 0, pine.r, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Aštrūs kristaliniai ledo spinduliai ant eglės
+          ctx.strokeStyle = 'rgba(235, 250, 255, 0.85)';
+          ctx.lineWidth = 1.8;
+          for (let s = 0; s < 6; s++) {
+            const a = (Math.PI * 2 * s) / 6 + t * 0.25;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a) * (pine.r * 0.28), Math.sin(a) * (pine.r * 0.28));
+            ctx.lineTo(Math.cos(a) * (pine.r * 0.94), Math.sin(a) * (pine.r * 0.94));
+            ctx.stroke();
+          }
+
+          ctx.restore();
+        }
+
+        // 2. Skriejančios aštrios ledo adatos su šerkšno pėdsaku
+        for (const n of needles) {
+          ctx.save();
+          ctx.translate(n.x, n.y);
+          ctx.rotate(n.angle);
+
+          // Ledinis pėdsakas už adatos
+          const trail = ctx.createLinearGradient(-32, 0, 6, 0);
+          trail.addColorStop(0, 'rgba(148, 226, 255, 0)');
+          trail.addColorStop(1, 'rgba(186, 240, 255, 0.65)');
+          ctx.strokeStyle = trail;
+          ctx.lineWidth = 4;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(-30, 0);
+          ctx.lineTo(4, 0);
+          ctx.stroke();
+
+          // Aštri kristalinė ledo adata
+          ctx.fillStyle = '#d6f5ff';
+          ctx.beginPath();
+          ctx.moveTo(13, 0); // aštrus smaigalys priekyje
+          ctx.lineTo(-4, -4.5);
+          ctx.lineTo(-10, 0);
+          ctx.lineTo(-4, 4.5);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+
+          ctx.restore();
+        }
+      },
+    };
+  }
+
+  /**
    * Užregistruoja visus šiuo metu įgyvendintus Grinčo trukdžius.
    * Kiekvienas naujas trukdis pridedamas čia vienu `manager.register(...)` skambučiu.
    */
@@ -3270,6 +3568,7 @@
     manager.register(createBlizzardMoundsSabotage());
     manager.register(createGreenFogSabotage());
     manager.register(createCaveBatsSabotage());
+    manager.register(createFrostPinesSabotage());
   }
 
   StolenStar.SabotageManager = SabotageManager;

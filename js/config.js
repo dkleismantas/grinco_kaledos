@@ -398,6 +398,20 @@
       { id: 'bat-4', x: 2025, y: 290, patrolRx: 40, patrolRy: 52, phase: 4.8 },
     ],
 
+    // 11 trukdis – Ledo kerai (užkerėtos eglių miško eglės sustingsta į ledą ir paleidžia ledo adatas)
+    FROST_PINES_SETTINGS: {
+      forestBounds: { x: 0, y: 0, w: 940, h: 820 }, // Užburto eglių miško ribos
+      triggerExtraRadius: 96, // Kiek px nuo eglės krašto ji suaktyvėja
+      chargeDuration: 0.65, // Kiek sekundžių eglė stingsta į ledą prieš šūvį
+      frozenVisualDuration: 1.5, // Kiek sekundžių po šūvio eglė dar išlieka apledėjusi
+      cooldownDuration: 5.2, // Atvėsimo laikas vienai eglei (s)
+      needleCount: 3, // Kiek ledo adatų paleidžia viena eglė (vėduokle)
+      needleSpreadRad: 0.34, // Kampas tarp gretimų adatų (~19.5°)
+      needleSpeed: 245, // Ledo adatos skriejimo greitis (px/s)
+      needleMaxRange: 300, // Maksimalus adatos nuotolis (px)
+      needleRadius: 7,
+    },
+
     // 5 šiaurės zonos pagal GAME_SPEC.md
     ZONES: [
       {
