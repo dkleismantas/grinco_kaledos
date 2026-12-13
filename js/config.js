@@ -30,14 +30,14 @@
     SHARD_COLLECT_RADIUS: 30,
     CHECKPOINT_RADIUS: 42,
 
-    // Pasaulio matmenys (2D top-down žemėlapis su kameros sekimu)
-    WORLD_WIDTH: 2200,
-    WORLD_HEIGHT: 1450,
+    // Pasaulio matmenys (2D top-down žemėlapis su kameros sekimu – praplėsta erdvė 3300×2200)
+    WORLD_WIDTH: 3300,
+    WORLD_HEIGHT: 2200,
 
     // Pradinė pozicija (Kalėdų Senelio dirbtuvių kiemas)
     PLAYER_START: {
-      x: 310,
-      y: 1120,
+      x: 420,
+      y: 1700,
     },
 
     // Typewriter greitis (ms vienam simboliui)
@@ -46,11 +46,11 @@
     // 1 trukdis – Klampios pusnys (speedMultiplier = SNOWDRIFT_SPEED_MULTIPLIER, kol veikėjas pusnyje)
     SNOWDRIFT_SPEED_MULTIPLIER: 0.5,
     SNOWDRIFTS: [
-      { id: 'drift-yard-path', x: 725, y: 1098, rx: 95, ry: 56, label: 'Kelias nuo dirbtuvių' },
-      { id: 'drift-lake-road', x: 1335, y: 1105, rx: 100, ry: 54, label: 'Ežero kelias' },
-      { id: 'drift-forest-trail', x: 365, y: 810, rx: 82, ry: 52, label: 'Šiaurinis miško takas' },
-      { id: 'drift-bridge-approach', x: 615, y: 505, rx: 88, ry: 50, label: 'Takas link ledo tilto' },
-      { id: 'drift-cave-pass', x: 1800, y: 805, rx: 86, ry: 48, label: 'Snieguota perėja link olos' },
+      { id: 'drift-yard-path', x: 1040, y: 1665, rx: 105, ry: 58, label: 'Kelias nuo dirbtuvių' },
+      { id: 'drift-lake-road', x: 2020, y: 1675, rx: 108, ry: 56, label: 'Ežero kelias' },
+      { id: 'drift-forest-trail', x: 520, y: 1215, rx: 92, ry: 56, label: 'Šiaurinis miško takas' },
+      { id: 'drift-bridge-approach', x: 910, y: 775, rx: 96, ry: 54, label: 'Takas link ledo tilto' },
+      { id: 'drift-cave-pass', x: 2690, y: 1215, rx: 94, ry: 52, label: 'Snieguota perėja link olos' },
     ],
 
     // 2 trukdis – Varvekliai (pavojingos zonos prie skardžių, tarpeklio ir olos angų / skliautų)
@@ -61,48 +61,48 @@
       hitRadius: 24, // Smūgio spindulys ant žemės
       spawnIntervalMin: 0.85,
       spawnIntervalMax: 1.45,
-      activeMargin: 220, // Kiek px nuo zonos pradėti generuoti varveklius
+      activeMargin: 240, // Kiek px nuo zonos pradėti generuoti varveklius
     },
     ICICLE_ZONES: [
       {
         id: 'icicles-bridge',
         label: 'Griūvančio ledo tilto tarpeklis',
-        x: 965,
-        y: 472,
-        w: 475,
-        h: 106,
+        x: 1470,
+        y: 718,
+        w: 675,
+        h: 124,
       },
       {
         id: 'icicles-cave-arch',
         label: 'Vakarinė Grinčo olos anga',
-        x: 1465,
-        y: 454,
-        w: 100,
-        h: 148,
+        x: 2210,
+        y: 695,
+        w: 115,
+        h: 175,
       },
       {
         id: 'icicles-cave-south-pass',
         label: 'Pietinė olos anga tarp uolų',
-        x: 1742,
-        y: 612,
-        w: 116,
-        h: 145,
+        x: 2615,
+        y: 905,
+        w: 150,
+        h: 180,
       },
       {
         id: 'icicles-cave-vault',
         label: 'Grinčo olos uoliniai skliautai',
-        x: 1665,
-        y: 200,
-        w: 375,
-        h: 300,
+        x: 2500,
+        y: 270,
+        w: 540,
+        h: 430,
       },
       {
         id: 'icicles-lake-cliff',
         label: 'Šiaurės rytų ežero uolų skardis',
-        x: 1930,
-        y: 880,
-        w: 235,
-        h: 155,
+        x: 2890,
+        y: 1320,
+        w: 340,
+        h: 215,
       },
     ],
 
@@ -123,7 +123,7 @@
       salvoIntervalMax: 5.0,
       salvoCountMin: 3,
       salvoCountMax: 4,
-      safeCheckpointRadius: 85, // Apsauginė zona aplink kontrolinius taškus
+      safeCheckpointRadius: 95, // Apsauginė zona aplink kontrolinius taškus
     },
 
     // 4 trukdis – Apversti ženklai (palietus 5 s susikeičia visos judėjimo kryptys)
@@ -134,16 +134,16 @@
       postEffectGrace: 1.5, // Apsauginis tarpas po efekto pabaigos (s)
     },
     INVERTED_SIGNS: [
-      { id: 'sign-workshop-crossroads', x: 455, y: 1095, label: 'Kelias nuo dirbtuvių' },
-      { id: 'sign-lakeshore-road', x: 855, y: 1082, label: 'Kelias prieš ežero pakrantę' },
-      { id: 'sign-forest-bend', x: 455, y: 615, label: 'Eglių miško kelio posūkis' },
-      { id: 'sign-bridge-entry', x: 865, y: 522, label: 'Kelias prieš ledo tiltą' },
+      { id: 'sign-workshop-crossroads', x: 665, y: 1660, label: 'Kelias nuo dirbtuvių' },
+      { id: 'sign-lakeshore-road', x: 1270, y: 1650, label: 'Kelias prieš ežero pakrantę' },
+      { id: 'sign-forest-bend', x: 665, y: 920, label: 'Eglių miško kelio posūkis' },
+      { id: 'sign-bridge-entry', x: 1255, y: 780, label: 'Kelias prieš ledo tiltą' },
     ],
 
     // 5 trukdis – Užrakinti vartai ir 3 rakto dalys (Grinčo olos įėjimai atsidaro surinkus 3/3)
     LOCKED_GATE_SETTINGS: {
       collectRadius: 30,
-      gatePromptMargin: 28,
+      gatePromptMargin: 30,
       promptCooldown: 2.5,
     },
     LOCKED_GATES: [
@@ -152,71 +152,71 @@
         label: 'Vakariniai olos vartai',
         orientation: 'vertical',
         shape: 'rect',
-        x: 1482,
-        y: 447,
+        x: 2224,
+        y: 692,
         w: 28,
-        h: 163,
+        h: 182,
       },
       {
         id: 'gate-cave-south',
         label: 'Pietiniai olos vartai',
         orientation: 'horizontal',
         shape: 'rect',
-        x: 1740,
-        y: 696,
-        w: 120,
+        x: 2610,
+        y: 1045,
+        w: 160,
         h: 28,
       },
     ],
     KEY_PIECES: [
       {
         id: 'key-1',
-        x: 245,
-        y: 785,
+        x: 330,
+        y: 1175,
         label: 'Dirbtuvių ir miško pakraštys',
       },
       {
         id: 'key-2',
-        x: 1965,
-        y: 1235,
+        x: 2955,
+        y: 1875,
         label: 'Tolimoji užšalusio ežero pakrantė',
       },
       {
         id: 'key-3',
-        x: 1945,
-        y: 920,
+        x: 2925,
+        y: 1385,
         label: 'Uolėtos olos prieigos (prie varveklių)',
       },
     ],
 
     // 6 trukdis – Žali pėdsakai ant ledo (tik Užšalusio ežero zonoje, be ledo tilto)
     THIN_ICE_SETTINGS: {
-      bounds: { x: 1035, y: 855, w: 1025, h: 490 }, // Trapaus ledo plotas ežere (paliekant saugią pakrantę ties cp-lake)
-      safeHalfWidth: 38, // Saugaus pėdsakų koridoriaus pusplotis (px)
+      bounds: { x: 1550, y: 1285, w: 1540, h: 730 }, // Trapaus ledo plotas ežere (paliekant saugią pakrantę ties cp-lake)
+      safeHalfWidth: 42, // Saugaus pėdsakų koridoriaus pusplotis (px)
       crackDelay: 0.28, // Trumpas įtrūkimo laikas prieš lūžį (s)
       holeDuration: 5.5, // Po kiek sekundžių įlūžęs ledas vėl užšąla (s)
       holeRadius: 34,
-      safeReturnPos: { x: 1005, y: 1095 }, // Saugus krantas / pėdsakų pradžia prie ežero
+      safeReturnPos: { x: 1495, y: 1660 }, // Saugus krantas / pėdsakų pradžia prie ežero
     },
     THIN_ICE_TRACKS: [
       // Pagrindinis pėdsakų takas: nuo ežero pakrantės per Šukę #2 iki šiaurinės perėjos link olos
       [
-        [1020, 1095],
-        [1200, 1110],
-        [1360, 1105],
-        [1520, 1075],
-        [1690, 1115],
-        [1725, 965],
-        [1795, 845],
+        [1520, 1660],
+        [1790, 1680],
+        [2040, 1675],
+        [2285, 1625],
+        [2540, 1685],
+        [2590, 1455],
+        [2690, 1265],
       ],
       // Rytinė atšaka: nuo Šukės #2 prie II ir III rakto dalių ir atgal į šiaurinį krantą
       [
-        [1690, 1115],
-        [1835, 1165],
-        [1965, 1235],
-        [2015, 1085],
-        [1945, 920],
-        [1865, 845],
+        [2540, 1685],
+        [2760, 1765],
+        [2955, 1875],
+        [3025, 1640],
+        [2925, 1385],
+        [2800, 1265],
       ],
     ],
 
@@ -230,8 +230,8 @@
     FAKE_SHARDS: [
       {
         id: 'fake-shard-1',
-        x: 395,
-        y: 1215,
+        x: 580,
+        y: 1840,
         locationLabel: 'Dirbtuvių kiemo pietinis pakraštys',
         noteTitle: 'Suodinas raštelis #1',
         noteText:
@@ -239,8 +239,8 @@
       },
       {
         id: 'fake-shard-2',
-        x: 805,
-        y: 365,
+        x: 1190,
+        y: 540,
         locationLabel: 'Eglių miško rytinė laukymė',
         noteTitle: 'Suodinas raštelis #2',
         noteText:
@@ -248,8 +248,8 @@
       },
       {
         id: 'fake-shard-3',
-        x: 1515,
-        y: 1085,
+        x: 2285,
+        y: 1635,
         locationLabel: 'Užšalusio ežero žalių pėdsakų pakraštys',
         noteTitle: 'Suodinas raštelis #3',
         noteText:
@@ -257,8 +257,8 @@
       },
       {
         id: 'fake-shard-4',
-        x: 1605,
-        y: 410,
+        x: 2415,
+        y: 625,
         locationLabel: 'Grinčo olos saugi uolienų niša',
         noteTitle: 'Suodinas raštelis #4',
         noteText:
@@ -280,10 +280,10 @@
         orientation: 'vertical',
         shape: 'rect',
         jumpable: true,
-        x: 500,
-        y: 1055,
+        x: 750,
+        y: 1595,
         w: 34,
-        h: 120,
+        h: 130,
       },
       {
         id: 'mound-forest-trail',
@@ -291,9 +291,9 @@
         orientation: 'horizontal',
         shape: 'rect',
         jumpable: true,
-        x: 285,
-        y: 895,
-        w: 125,
+        x: 425,
+        y: 1345,
+        w: 140,
         h: 32,
       },
       {
@@ -302,10 +302,10 @@
         orientation: 'vertical',
         shape: 'rect',
         jumpable: true,
-        x: 1185,
-        y: 468,
+        x: 1780,
+        y: 714,
         w: 34,
-        h: 114,
+        h: 132,
       },
       {
         id: 'mound-bridge-entry',
@@ -313,10 +313,10 @@
         orientation: 'vertical',
         shape: 'rect',
         jumpable: true,
-        x: 705,
-        y: 455,
+        x: 1035,
+        y: 710,
         w: 34,
-        h: 125,
+        h: 136,
       },
       {
         id: 'mound-cave-pass',
@@ -324,10 +324,10 @@
         orientation: 'horizontal',
         shape: 'rect',
         jumpable: true,
-        x: 1742,
-        y: 745,
-        w: 116,
-        h: 30,
+        x: 2612,
+        y: 1122,
+        w: 156,
+        h: 36,
       },
     ],
 
@@ -341,33 +341,33 @@
       {
         id: 'fog-forest-clearing',
         label: 'Eglių miško proskyna',
-        x: 505,
-        y: 670,
-        r: 54,
-        driftX: 75,
-        driftY: 28,
+        x: 750,
+        y: 1015,
+        r: 56,
+        driftX: 95,
+        driftY: 36,
         speed: 0.72,
         phase: 0,
       },
       {
         id: 'fog-forest-north',
         label: 'Šiaurinis miško perėjimas',
-        x: 545,
-        y: 360,
-        r: 52,
-        driftX: 85,
-        driftY: 32,
+        x: 815,
+        y: 530,
+        r: 54,
+        driftX: 105,
+        driftY: 38,
         speed: 0.65,
         phase: 2.1,
       },
       {
         id: 'fog-cave-approach',
         label: 'Šiaurinė ežero prieiga prie olos',
-        x: 1685,
-        y: 815,
-        r: 48,
-        driftX: 65,
-        driftY: 22,
+        x: 2530,
+        y: 1225,
+        r: 50,
+        driftX: 85,
+        driftY: 28,
         speed: 0.78,
         phase: 4.2,
       },
@@ -378,48 +378,105 @@
       lanternDuration: 9.0, // Kiek sekundžių dega paimtas žibintas
       lanternRespawnDelay: 0, // Užgesus nešamam žibintui, žibintas prie įėjimo iškart vėl užsidega
       lanternCollectRadius: 30,
-      lightRadius: 138, // Šviesos rato spindulys, kurio bijo šikšnosparniai
+      lightRadius: 145, // Šviesos rato spindulys, kurio bijo šikšnosparniai
       batRadius: 14,
       batPatrolSpeed: 1.55,
-      batChaseSpeed: 105,
-      batFleeSpeed: 215,
-      batAggroRadius: 145,
-      batMaxLeash: 145,
+      batChaseSpeed: 108,
+      batFleeSpeed: 220,
+      batAggroRadius: 160,
+      batMaxLeash: 175,
     },
     CAVE_LANTERN: {
-      x: 1645,
-      y: 555,
+      x: 2455,
+      y: 825,
       label: 'Olos žibintas',
     },
     CAVE_BATS: [
-      { id: 'bat-1', x: 1815, y: 425, patrolRx: 54, patrolRy: 40, phase: 0.0 },
-      { id: 'bat-2', x: 1790, y: 265, patrolRx: 58, patrolRy: 34, phase: 1.7 },
-      { id: 'bat-3', x: 1920, y: 340, patrolRx: 56, patrolRy: 44, phase: 3.2 },
-      { id: 'bat-4', x: 2025, y: 290, patrolRx: 40, patrolRy: 52, phase: 4.8 },
+      { id: 'bat-1', x: 2715, y: 635, patrolRx: 68, patrolRy: 48, phase: 0.0 },
+      { id: 'bat-2', x: 2680, y: 390, patrolRx: 72, patrolRy: 44, phase: 1.7 },
+      { id: 'bat-3', x: 2890, y: 510, patrolRx: 70, patrolRy: 54, phase: 3.2 },
+      { id: 'bat-4', x: 3040, y: 435, patrolRx: 52, patrolRy: 64, phase: 4.8 },
     ],
 
     // 11 trukdis – Ledo kerai (užkerėtos eglių miško eglės sustingsta į ledą ir paleidžia ledo adatas)
     FROST_PINES_SETTINGS: {
-      forestBounds: { x: 0, y: 0, w: 940, h: 820 }, // Užburto eglių miško ribos
-      triggerExtraRadius: 96, // Kiek px nuo eglės krašto ji suaktyvėja
+      forestBounds: { x: 0, y: 0, w: 1400, h: 1240 }, // Užburto eglių miško ribos
+      triggerExtraRadius: 105, // Kiek px nuo eglės krašto ji suaktyvėja
       chargeDuration: 0.65, // Kiek sekundžių eglė stingsta į ledą prieš šūvį
       frozenVisualDuration: 1.5, // Kiek sekundžių po šūvio eglė dar išlieka apledėjusi
       cooldownDuration: 5.2, // Atvėsimo laikas vienai eglei (s)
       needleCount: 3, // Kiek ledo adatų paleidžia viena eglė (vėduokle)
       needleSpreadRad: 0.34, // Kampas tarp gretimų adatų (~19.5°)
       needleSpeed: 245, // Ledo adatos skriejimo greitis (px/s)
-      needleMaxRange: 300, // Maksimalus adatos nuotolis (px)
+      needleMaxRange: 320, // Maksimalus adatos nuotolis (px)
       needleRadius: 7,
     },
 
-    // 5 šiaurės zonos pagal GAME_SPEC.md
+    // 12 trukdis – Sargas su mįsle (sniego senis užtveria perėjimą į ledo tiltą ir užduoda kalėdinę mįslę)
+    RIDDLE_GUARDIAN: {
+      x: 1412,
+      y: 780,
+      asideX: 1362,
+      asideY: 698,
+      triggerRadius: 58,
+      wrongCooldown: 2.2, // Apsauginis tarpas po grąžinimo į pradžią (s)
+      flashDuration: 0.75,
+      barrier: {
+        id: 'riddle-snowman-barrier',
+        shape: 'rect',
+        x: 1398,
+        y: 706,
+        w: 32,
+        h: 148,
+      },
+      questions: [
+        {
+          id: 'q1',
+          question: 'Kiek tradicinių patiekalų įprastai patiekiama ant lietuviško Kūčių stalo?',
+          options: ['7 patiekalai', '9 patiekalai', '12 patiekalų', '15 patiekalų'],
+          correctIndex: 2,
+        },
+        {
+          id: 'q2',
+          question: 'Kurią dieną švenčiame Kūčias – vakarą prieš Šv. Kalėdas?',
+          options: ['Gruodžio 23 d.', 'Gruodžio 24 d.', 'Gruodžio 25 d.', 'Gruodžio 31 d.'],
+          correctIndex: 1,
+        },
+        {
+          id: 'q3',
+          question: 'Kuris Kalėdų Senelio elnias garsėja ryškia raudona nosimi, šviečiančia pūgoje?',
+          options: ['Rudolfas', 'Kometas', 'Vėjas', 'Žaibas'],
+          correctIndex: 0,
+        },
+        {
+          id: 'q4',
+          question: 'Koks saldus Kūčių gėrimas tradiciškai verdamas iš aguonų, vandens ir medaus?',
+          options: ['Spanguolių kisielius', 'Aguonpienis', 'Kmynų arbata', 'Imbierinis limonadas'],
+          correctIndex: 1,
+        },
+        {
+          id: 'q5',
+          question: 'Kas tradiciškai dedama po balta Kūčių staltiese, simbolizuojant jaukumą ir gausą?',
+          options: ['Eglės kankorėžiai', 'Auksinės monetos', 'Kvepiantis šienas', 'Sniego gniūžtė'],
+          correctIndex: 2,
+        },
+        {
+          id: 'q6',
+          question: 'Kokie mažyčiai traškūs kepiniai su aguonomis neatsiejami nuo Kūčių vakarienės?',
+          options: ['Kūčiukai', 'Meduoliai', 'Spurgos', 'Vafliai'],
+          correctIndex: 0,
+        },
+      ],
+    },
+
+    // 5 šiaurės zonos pagal GAME_SPEC.md (praplėsta erdvė 3300×2200)
     ZONES: [
       {
         id: 'workshop',
         name: 'Kalėdų Senelio dirbtuvių apylinkės',
         shortName: 'Dirbtuvių apylinkės',
-        bounds: { x: 0, y: 820, w: 860, h: 630 },
-        labelPos: { x: 112, y: 856, align: 'left' },
+        bounds: { x: 0, y: 1240, w: 1280, h: 960 },
+        labelPos: { x: 140, y: 1280, align: 'left' },
         palette: {
           ground: '#182b3f',
           snowTint: '#20374f',
@@ -430,8 +487,8 @@
         id: 'frozen_lake',
         name: 'Užšalęs ežeras',
         shortName: 'Užšalęs ežeras',
-        bounds: { x: 860, y: 760, w: 1340, h: 690 },
-        labelPos: { x: 1005, y: 874, align: 'left' },
+        bounds: { x: 1280, y: 1140, w: 2020, h: 1060 },
+        labelPos: { x: 1490, y: 1290, align: 'left' },
         palette: {
           ground: '#16354d',
           snowTint: '#245274',
@@ -442,8 +499,8 @@
         id: 'pine_forest',
         name: 'Užburtas eglių miškas',
         shortName: 'Eglių miškas',
-        bounds: { x: 0, y: 0, w: 940, h: 820 },
-        labelPos: { x: 34, y: 42, align: 'left' },
+        bounds: { x: 0, y: 0, w: 1400, h: 1240 },
+        labelPos: { x: 48, y: 54, align: 'left' },
         palette: {
           ground: '#12262e',
           snowTint: '#1a3640',
@@ -454,8 +511,8 @@
         id: 'ice_bridge',
         name: 'Griūvantis ledo tiltas',
         shortName: 'Ledo tiltas',
-        bounds: { x: 940, y: 310, w: 520, h: 450 },
-        labelPos: { x: 1200, y: 444, align: 'center' },
+        bounds: { x: 1400, y: 460, w: 780, h: 680 },
+        labelPos: { x: 1790, y: 675, align: 'center' },
         palette: {
           ground: '#0c1824',
           snowTint: '#2b5575',
@@ -466,8 +523,8 @@
         id: 'grinch_cave',
         name: 'Grinčo ola',
         shortName: 'Grinčo ola',
-        bounds: { x: 1460, y: 0, w: 740, h: 760 },
-        labelPos: { x: 1556, y: 128, align: 'left' },
+        bounds: { x: 2180, y: 0, w: 1120, h: 1140 },
+        labelPos: { x: 2320, y: 185, align: 'left' },
         palette: {
           ground: '#171d26',
           snowTint: '#25313e',
@@ -479,16 +536,16 @@
     // Dekoratyvios reljefo detalės (neblokuoja judėjimo: ežero ledas, tiltas, takai)
     TERRAIN_FEATURES: [
       // Sniego takas nuo dirbtuvių į ežerą ir mišką
-      { type: 'path', points: [[310, 1120], [560, 1100], [890, 1080], [1280, 1120], [1640, 1080]] },
-      { type: 'path', points: [[310, 1120], [340, 860], [450, 620], [680, 490], [950, 520]] },
+      { type: 'path', points: [[420, 1700], [830, 1675], [1335, 1655], [1920, 1680], [2540, 1685]] },
+      { type: 'path', points: [[420, 1700], [495, 1300], [665, 920], [990, 770], [1405, 780]] },
       // Užšalusio ežero ledo paviršius
-      { type: 'ice_sheet', x: 960, y: 840, w: 1120, h: 520, radius: 58 },
+      { type: 'ice_sheet', x: 1450, y: 1260, w: 1680, h: 780, radius: 70 },
       // Tarpeklis po Griūvančiu ledo tiltu
-      { type: 'chasm', x: 940, y: 300, w: 520, h: 460 },
+      { type: 'chasm', x: 1400, y: 450, w: 780, h: 690 },
       // Pats ledo tiltas (pravažiuojamas koridorius virš tarpeklio)
-      { type: 'bridge', x: 930, y: 465, w: 545, h: 120 },
+      { type: 'bridge', x: 1385, y: 710, w: 815, h: 140 },
       // Grinčo olos grindys
-      { type: 'cave_floor', x: 1510, y: 90, w: 620, h: 610, radius: 46 },
+      { type: 'cave_floor', x: 2255, y: 130, w: 945, h: 925, radius: 56 },
     ],
 
     // Kontroliniai taškai (žibintai)
@@ -497,84 +554,84 @@
         id: 'cp-workshop',
         name: 'Dirbtuvių kiemas',
         zoneId: 'workshop',
-        x: 310,
-        y: 1120,
+        x: 420,
+        y: 1700,
         isInitial: true,
       },
       {
         id: 'cp-lake',
         name: 'Užšalusio ežero pakrantė',
         zoneId: 'frozen_lake',
-        x: 980,
-        y: 1090,
+        x: 1465,
+        y: 1660,
         isInitial: false,
       },
       {
         id: 'cp-forest',
         name: 'Eglių miško proskyna',
         zoneId: 'pine_forest',
-        x: 785,
-        y: 525,
+        x: 1145,
+        y: 780,
         isInitial: false,
       },
       {
         id: 'cp-cave',
         name: 'Grinčo olos prieigos',
         zoneId: 'grinch_cave',
-        x: 1590,
-        y: 525,
+        x: 2375,
+        y: 780,
         isInitial: false,
       },
     ],
 
-    // Nepralaidžios kliūtys (rect ir circle formos sklandžiai kolizijai)
+    // Nepralaidžios kliūtys (rect ir circle formos sklandžiai kolizijai – praretintos erdvesniam pasauliui)
     OBSTACLES: [
-      // Kalėdų Senelio dirbtuvės pastatas ir tvora
-      { shape: 'rect', kind: 'workshop', x: 110, y: 880, w: 320, h: 155, label: 'Dirbtuvės' },
-      { shape: 'rect', kind: 'fence', x: 110, y: 1295, w: 280, h: 28 },
-      { shape: 'circle', kind: 'pine', x: 565, y: 920, r: 34 },
-      { shape: 'circle', kind: 'pine', x: 650, y: 955, r: 30 },
-      { shape: 'circle', kind: 'pine', x: 610, y: 1265, r: 36 },
-      { shape: 'circle', kind: 'pine', x: 735, y: 1295, r: 32 },
-      { shape: 'circle', kind: 'rock', x: 775, y: 910, r: 34 },
+      // Kalėdų Senelio dirbtuvės pastatas, tvora ir apylinkių medžiai
+      { shape: 'rect', kind: 'workshop', x: 180, y: 1420, w: 340, h: 165, label: 'Dirbtuvės' },
+      { shape: 'rect', kind: 'fence', x: 180, y: 1960, w: 320, h: 28 },
+      { shape: 'circle', kind: 'pine', x: 830, y: 1390, r: 36 },
+      { shape: 'circle', kind: 'pine', x: 965, y: 1455, r: 32 },
+      { shape: 'circle', kind: 'pine', x: 905, y: 1920, r: 38 },
+      { shape: 'circle', kind: 'pine', x: 1110, y: 1965, r: 34 },
+      { shape: 'circle', kind: 'rock', x: 1165, y: 1380, r: 36 },
 
       // Užšalusio ežero atviros properšos (gilus vanduo) ir pakrantės uolos
-      { shape: 'circle', kind: 'water_hole', x: 1215, y: 985, r: 62 },
-      { shape: 'circle', kind: 'water_hole', x: 1505, y: 1215, r: 72 },
-      { shape: 'circle', kind: 'water_hole', x: 1845, y: 970, r: 58 },
-      { shape: 'rect', kind: 'rock_wall', x: 1995, y: 760, w: 185, h: 115 },
-      { shape: 'circle', kind: 'rock', x: 1125, y: 1320, r: 42 },
-      { shape: 'circle', kind: 'rock', x: 1715, y: 1335, r: 44 },
+      { shape: 'circle', kind: 'water_hole', x: 1840, y: 1460, r: 66 },
+      { shape: 'circle', kind: 'water_hole', x: 2290, y: 1830, r: 76 },
+      { shape: 'circle', kind: 'water_hole', x: 2790, y: 1445, r: 62 },
+      { shape: 'rect', kind: 'rock_wall', x: 2990, y: 1140, w: 280, h: 155 },
+      { shape: 'circle', kind: 'rock', x: 1690, y: 2010, r: 44 },
+      { shape: 'circle', kind: 'rock', x: 2580, y: 2030, r: 46 },
 
-      // Užburtas eglių miškas – tankios eglės ir akmenys
-      { shape: 'circle', kind: 'pine', x: 145, y: 690, r: 44 },
-      { shape: 'circle', kind: 'pine', x: 235, y: 635, r: 40 },
-      { shape: 'circle', kind: 'pine', x: 175, y: 470, r: 46 },
-      { shape: 'circle', kind: 'pine', x: 320, y: 435, r: 42 },
-      { shape: 'circle', kind: 'pine', x: 155, y: 265, r: 48 },
-      { shape: 'circle', kind: 'pine', x: 295, y: 190, r: 44 },
-      { shape: 'circle', kind: 'pine', x: 465, y: 225, r: 46 },
-      { shape: 'circle', kind: 'pine', x: 560, y: 340, r: 42 },
-      { shape: 'circle', kind: 'pine', x: 480, y: 725, r: 38 },
-      { shape: 'circle', kind: 'pine', x: 675, y: 685, r: 44 },
-      { shape: 'circle', kind: 'pine', x: 745, y: 265, r: 46 },
-      { shape: 'circle', kind: 'pine', x: 840, y: 165, r: 42 },
-      { shape: 'circle', kind: 'rock', x: 395, y: 555, r: 32 },
-      { shape: 'circle', kind: 'rock', x: 620, y: 155, r: 36 },
+      // Užburtas eglių miškas – erdviau išdėstytos eglės ir akmenys
+      { shape: 'circle', kind: 'pine', x: 205, y: 1035, r: 44 },
+      { shape: 'circle', kind: 'pine', x: 355, y: 945, r: 40 },
+      { shape: 'circle', kind: 'pine', x: 245, y: 705, r: 46 },
+      { shape: 'circle', kind: 'pine', x: 475, y: 650, r: 42 },
+      { shape: 'circle', kind: 'pine', x: 220, y: 395, r: 48 },
+      { shape: 'circle', kind: 'pine', x: 440, y: 280, r: 44 },
+      { shape: 'circle', kind: 'pine', x: 700, y: 335, r: 46 },
+      { shape: 'circle', kind: 'pine', x: 845, y: 500, r: 42 },
+      { shape: 'circle', kind: 'pine', x: 720, y: 1095, r: 38 },
+      { shape: 'circle', kind: 'pine', x: 1020, y: 1035, r: 44 },
+      { shape: 'circle', kind: 'pine', x: 1120, y: 385, r: 46 },
+      { shape: 'circle', kind: 'pine', x: 1265, y: 245, r: 42 },
+      { shape: 'circle', kind: 'rock', x: 585, y: 830, r: 34 },
+      { shape: 'circle', kind: 'rock', x: 930, y: 230, r: 38 },
 
       // Griūvančio ledo tilto tarpeklio ribos (neleidžia nukristi į bedugnę šalia tilto)
-      { shape: 'rect', kind: 'chasm_wall', x: 940, y: 0, w: 520, h: 462 },
-      { shape: 'rect', kind: 'chasm_wall', x: 940, y: 588, w: 520, h: 172 },
+      { shape: 'rect', kind: 'chasm_wall', x: 1400, y: 0, w: 780, h: 706 },
+      { shape: 'rect', kind: 'chasm_wall', x: 1400, y: 854, w: 780, h: 286 },
 
       // Grinčo olos uolienos ir vidinės kolonos
-      { shape: 'rect', kind: 'cave_wall', x: 1460, y: 0, w: 740, h: 92 },
-      { shape: 'rect', kind: 'cave_wall', x: 2110, y: 92, w: 90, h: 668 },
-      { shape: 'rect', kind: 'cave_wall', x: 1460, y: 92, w: 68, h: 355 },
-      { shape: 'rect', kind: 'cave_wall', x: 1460, y: 610, w: 280, h: 150 },
-      { shape: 'rect', kind: 'cave_wall', x: 1860, y: 665, w: 250, h: 95 },
-      { shape: 'circle', kind: 'cave_pillar', x: 1715, y: 315, r: 46 },
-      { shape: 'circle', kind: 'cave_pillar', x: 1945, y: 455, r: 42 },
-      { shape: 'circle', kind: 'cave_pillar', x: 1885, y: 210, r: 36 },
+      { shape: 'rect', kind: 'cave_wall', x: 2180, y: 0, w: 1120, h: 132 },
+      { shape: 'rect', kind: 'cave_wall', x: 3175, y: 132, w: 125, h: 1008 },
+      { shape: 'rect', kind: 'cave_wall', x: 2180, y: 132, w: 96, h: 560 },
+      { shape: 'rect', kind: 'cave_wall', x: 2180, y: 874, w: 430, h: 266 },
+      { shape: 'rect', kind: 'cave_wall', x: 2770, y: 985, w: 405, h: 155 },
+      { shape: 'circle', kind: 'cave_pillar', x: 2565, y: 455, r: 46 },
+      { shape: 'circle', kind: 'cave_pillar', x: 2915, y: 675, r: 44 },
+      { shape: 'circle', kind: 'cave_pillar', x: 2825, y: 310, r: 38 },
     ],
 
     // Pilna 12 šukių istorijos duomenų bazė (4 aktyvuotos žemėlapyje MVP testavimui)
@@ -584,8 +641,8 @@
         enabledInMvp: true,
         zoneId: 'workshop',
         zoneName: 'Kalėdų Senelio dirbtuvių apylinkės',
-        x: 560,
-        y: 1125,
+        x: 825,
+        y: 1690,
         title: 'Pajuodęs sniegas prie dirbtuvių',
         illustrationType: 'workshop_tracks',
         storyText:
@@ -597,8 +654,8 @@
         enabledInMvp: true,
         zoneId: 'frozen_lake',
         zoneName: 'Užšalęs ežeras',
-        x: 1690,
-        y: 1115,
+        x: 2540,
+        y: 1685,
         title: 'Atspindys po skaidriu ledu',
         illustrationType: 'frozen_lake',
         storyText:
@@ -610,8 +667,8 @@
         enabledInMvp: true,
         zoneId: 'pine_forest',
         zoneName: 'Užburtas eglių miškas',
-        x: 345,
-        y: 315,
+        x: 510,
+        y: 465,
         title: 'Įrėžtas pažadas eglės žievėje',
         illustrationType: 'pine_carving',
         storyText:
@@ -623,8 +680,8 @@
         enabledInMvp: true,
         zoneId: 'grinch_cave',
         zoneName: 'Grinčo ola',
-        x: 1965,
-        y: 285,
+        x: 2960,
+        y: 420,
         title: 'Sustojusi muzikinė dėžutė',
         illustrationType: 'cave_musicbox',
         storyText:
@@ -636,8 +693,8 @@
         enabledInMvp: false,
         zoneId: 'workshop',
         zoneName: 'Kalėdų Senelio dirbtuvių apylinkės',
-        x: 720,
-        y: 1050,
+        x: 1080,
+        y: 1580,
         title: 'Senasis dovanų registras',
         illustrationType: 'workshop_tracks',
         storyText:
@@ -649,8 +706,8 @@
         enabledInMvp: false,
         zoneId: 'frozen_lake',
         zoneName: 'Užšalęs ežeras',
-        x: 1120,
-        y: 1185,
+        x: 1680,
+        y: 1790,
         title: 'Sušalęs elnių varpelis',
         illustrationType: 'frozen_lake',
         storyText:
@@ -662,8 +719,8 @@
         enabledInMvp: false,
         zoneId: 'frozen_lake',
         zoneName: 'Užšalęs ežeras',
-        x: 1410,
-        y: 920,
+        x: 2120,
+        y: 1385,
         title: 'Žibinto alyvos dėmė',
         illustrationType: 'frozen_lake',
         storyText:
@@ -675,8 +732,8 @@
         enabledInMvp: false,
         zoneId: 'pine_forest',
         zoneName: 'Užburtas eglių miškas',
-        x: 590,
-        y: 595,
+        x: 885,
+        y: 895,
         title: 'Pamestas vilnonis šalikas',
         illustrationType: 'pine_carving',
         storyText:
@@ -688,8 +745,8 @@
         enabledInMvp: false,
         zoneId: 'pine_forest',
         zoneName: 'Užburtas eglių miškas',
-        x: 240,
-        y: 540,
+        x: 350,
+        y: 810,
         title: 'Elfų pašto antspaudas',
         illustrationType: 'pine_carving',
         storyText:
@@ -701,8 +758,8 @@
         enabledInMvp: false,
         zoneId: 'ice_bridge',
         zoneName: 'Griūvantis ledo tiltas',
-        x: 1210,
-        y: 525,
+        x: 1815,
+        y: 780,
         title: 'Įtrūkęs tilto turėklas',
         illustrationType: 'frozen_lake',
         storyText:
@@ -714,8 +771,8 @@
         enabledInMvp: false,
         zoneId: 'grinch_cave',
         zoneName: 'Grinčo ola',
-        x: 1650,
-        y: 195,
+        x: 2475,
+        y: 285,
         title: 'Nupieštas žvaigždėlapis',
         illustrationType: 'cave_musicbox',
         storyText:
@@ -727,8 +784,8 @@
         enabledInMvp: false,
         zoneId: 'grinch_cave',
         zoneName: 'Grinčo ola',
-        x: 1840,
-        y: 560,
+        x: 2770,
+        y: 840,
         title: 'Paskutinis atleidimo raštelis',
         illustrationType: 'cave_musicbox',
         storyText:

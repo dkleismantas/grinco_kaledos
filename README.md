@@ -83,7 +83,7 @@ Repozitorijos šakniniame aplanke paleisk vieną iš komandų pagal savo operaci
 - **Šukės ir iliustruotos istorijos kortelės:** `js/config.js` paruošta pilna **12 šukių** struktūra, o žemėlapyje MVP testavimui aktyvuotos **4 šukės**. Paėmus šukę pristabdomas laikmatis, atidaroma iliustruota kortelė su *typewriter* efektu ir teksto garseliu, o trumpas įkaltis išsaugomas dešinėje skiltyje *📜 50 metų paslaptis* (galima bet kada atsidaryti iš naujo).
 - **Pergalės, pralaimėjimo ir *restart* būsenos**, taip pat kompaktiški MVP testavimo mygtukai dešinės juostos apačioje (`-1 ❄ žala`, `Laikas → 00:05`), kad būtų galima iškart patikrinti žalos, *checkpoint* laiko atsukimo ir pabaigos mechanikas dar nesant Grinčo trukdžiams.
 
-### Grinčo trukdžių būsena (11 / 21)
+### Grinčo trukdžių būsena (12 / 21)
 Modulis `js/sabotage.js` paruoštas kasdieniam trukdžių registravimui po vieną *commit*'ą:
 - [x] **1 trukdis (gr. 2 d.)** – Klampios pusnys: 5 pusnių zonos ant atvirų kelių ir perėjimų, veikėjas jose juda 50% greičiu (HUD apačioje rodo „Greitis: 50% • ❄ Klampi pusnis“)
 - [x] **2 trukdis (gr. 3 d.)** – Varvekliai: 5 pavojingos zonos prie tarpeklio, skardžio ir olos angų / skliautų; prieš kritimą 1.0 s rodomas įspėjamasis šešėlis / taikinys, pataikymas atima 1 snaigę su 1.2 s apsauga
@@ -96,4 +96,5 @@ Modulis `js/sabotage.js` paruoštas kasdieniam trukdžių registravimui po vien�
 - [x] **9 trukdis (gr. 10 d.)** – Žalias rūkas: 3 slenkantys žalios miglos debesys miško ir olos prieigų zonose; patekus į rūką veikėjas su žalios miglos efektu teleportuojamas į žaidimo pradžią (išsaugant snaiges, šukes ir raktus)
 - [x] **10 trukdis (gr. 11 d.)** – Šviesos bijantys šikšnosparniai: 4 skraidantys šikšnosparniai Grinčo oloje atima 1 snaigę, bet juos nubaido prie olos įėjimo paimtas švytintis žibintas (dega 9.0 s, užgesus iškart vėl dega prie įėjimo; virš elfo rodomas mažėjantis žiedo laikmatis)
 - [x] **11 trukdis (gr. 12 d.)** – Ledo kerai: Užburtame eglių miške praeinant pro eglę ji 0.65 s sustingsta į ledą ir paleidžia 3 aštrias ledo adatas (-1 snaigė, galima apeiti arba peršokti su `Space`; 5.2 s *cooldown*)
-- [ ] **12–21 trukdžiai (gr. 13–22 d.)** – Planuojami vėlesniuose etapuose
+- [x] **12 trukdis (gr. 13 d.)** – Sargas su mįsle: sniego senis užtveria perėjimą į Griūvantį ledo tiltą ir užduoda kalėdinę mįslę (6 klausimų bazė, pasirinkimas pele arba `1`–`4`); teisingai atsakius pasitraukia, suklydus grąžina į žaidimo pradžią
+- [ ] **13–21 trukdžiai (gr. 14–22 d.)** – Planuojami vėlesniuose etapuose

@@ -19,7 +19,9 @@
   const GAME_STATE = {
     START: 'START',
     PLAYING: 'PLAYING',
+    PAUSED: 'PAUSED',
     STORY_CARD: 'STORY_CARD',
+    RIDDLE: 'RIDDLE',
     VICTORY: 'VICTORY',
     DEFEAT: 'DEFEAT',
   };
@@ -235,8 +237,23 @@
         // Modals
         modalStart: document.getElementById('modal-start'),
         modalStory: document.getElementById('modal-story'),
+        modalRiddle: document.getElementById('modal-riddle'),
+        modalPause: document.getElementById('modal-pause'),
         modalVictory: document.getElementById('modal-victory'),
         modalDefeat: document.getElementById('modal-defeat'),
+
+        // Pause modal elements
+        pauseZonePill: document.getElementById('pause-zone-pill'),
+        pauseCoordsMeta: document.getElementById('pause-coords-meta'),
+        pauseMapCanvas: document.getElementById('pause-map-canvas'),
+        pauseStoryCount: document.getElementById('pause-story-count'),
+        pauseStoryList: document.getElementById('pause-story-list'),
+        btnPauseResume: document.getElementById('btn-pause-resume'),
+        btnPauseRestart: document.getElementById('btn-pause-restart'),
+
+        // Riddle modal elements
+        riddleQuestion: document.getElementById('riddle-question'),
+        riddleOptions: document.getElementById('riddle-options'),
 
         // Story card elements
         storyBadge: document.getElementById('story-badge'),
@@ -274,6 +291,7 @@
       this.lastFrameTimestamp = 0;
       this.toastTimeoutId = null;
       this.screenShakeTime = 0;
+      this.activeRiddle = null;
 
       // Typewriter būsena
       this.typewriter = {
@@ -309,13 +327,13 @@
 
     buildGrinchTrackPoints() {
       const route = [
-        [270, 1055], [320, 1075], [375, 1105], [435, 1110], [495, 1118],
-        [555, 1118], [625, 1108], [700, 1098], [780, 1092], [860, 1085],
-        [940, 1088], [1030, 1096], [1120, 1104], [1220, 1116], [1330, 1112],
-        [455, 980], [440, 880], [425, 780], [415, 680], [455, 600],
-        [545, 550], [645, 525], [750, 522], [860, 524], [1010, 525],
-        [1130, 525], [1255, 525], [1380, 525], [1500, 525], [1620, 490],
-        [1730, 435], [1825, 365], [1915, 315],
+        [365, 1605], [440, 1645], [535, 1680], [640, 1685], [750, 1690],
+        [860, 1685], [980, 1672], [1105, 1664], [1230, 1655], [1355, 1656],
+        [1490, 1662], [1640, 1672], [1790, 1680], [1940, 1678], [2090, 1668],
+        [635, 1515], [600, 1375], [575, 1225], [610, 1075], [665, 920],
+        [795, 840], [935, 795], [1085, 782], [1235, 780], [1385, 780],
+        [1545, 780], [1705, 780], [1865, 780], [2025, 780], [2185, 780],
+        [2345, 765], [2505, 695], [2665, 605], [2805, 515], [2920, 445],
       ];
       return route.map(([x, y], index) => ({
         x,
@@ -388,12 +406,56 @@
         currentZone: this.currentZone,
         damagePlayer: (amount = 1, source = 'Grinčo trukdis') => this.damagePlayer(amount, source),
         showToast: (msg, tone) => this.showToast(msg, tone),
+        openRiddleModal: (questionObj, onAnswer) => this.openRiddleModal(questionObj, onAnswer),
+        closeRiddleModal: () => this.closeRiddleModal(),
       };
     }
 
     bindEvents() {
       window.addEventListener('keydown', (e) => {
         const key = e.key.toLowerCase();
+
+        // ESC: pirmiausia uždaro atidarytą modalinį langą (istorijos kortelę arba mįslę),
+        // o aktyviame žaidime / pauzėje perjungia pauzės būseną
+        if (key === 'escape') {
+          if (this.state === GAME_STATE.STORY_CARD) {
+            e.preventDefault();
+            this.closeStoryCard();
+            return;
+          }
+          if (this.state === GAME_STATE.RIDDLE) {
+            e.preventDefault();
+            this.cancelRiddleModal();
+            return;
+          }
+          if (this.state === GAME_STATE.PAUSED) {
+            e.preventDefault();
+            this.closePauseMenu();
+            return;
+          }
+          if (this.state === GAME_STATE.PLAYING) {
+            e.preventDefault();
+            this.openPauseMenu();
+            return;
+          }
+          return;
+        }
+
+        if (this.state === GAME_STATE.PAUSED) {
+          return;
+        }
+
+        if (this.state === GAME_STATE.RIDDLE) {
+          if (['1', '2', '3', '4'].includes(key) && this.activeRiddle) {
+            const idx = Number(key) - 1;
+            if (idx < this.activeRiddle.optionsCount) {
+              e.preventDefault();
+              this.submitRiddleAnswer(idx);
+            }
+          }
+          return;
+        }
+
         if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) {
           if (this.state === GAME_STATE.PLAYING) {
             e.preventDefault();
@@ -426,11 +488,18 @@
         this.keys.clear();
       });
 
-      // Pradžia ir restart
+      // Pradžia, pauzė ir restart
       this.ui.btnStart.addEventListener('click', () => {
         this.audio.ensureContext();
         this.startExpedition();
       });
+
+      if (this.ui.btnPauseResume) {
+        this.ui.btnPauseResume.addEventListener('click', () => this.closePauseMenu());
+      }
+      if (this.ui.btnPauseRestart) {
+        this.ui.btnPauseRestart.addEventListener('click', () => this.restartGame());
+      }
 
       this.ui.btnVictoryRestart.addEventListener('click', () => this.restartGame());
       this.ui.btnDefeatRestart.addEventListener('click', () => this.restartGame());
@@ -500,6 +569,7 @@
 
     restartGame() {
       this.stopTypewriter();
+      this.activeRiddle = null;
       this.keys.clear();
       this.initGameState();
       this.sabotageManager.resetAll(this.getSabotageContext(), 'restart');
@@ -517,8 +587,296 @@
     hideAllModals() {
       this.ui.modalStart.classList.remove('active');
       this.ui.modalStory.classList.remove('active');
+      if (this.ui.modalRiddle) {
+        this.ui.modalRiddle.classList.remove('active');
+      }
+      if (this.ui.modalPause) {
+        this.ui.modalPause.classList.remove('active');
+      }
       this.ui.modalVictory.classList.remove('active');
       this.ui.modalDefeat.classList.remove('active');
+    }
+
+    openPauseMenu() {
+      if (this.state !== GAME_STATE.PLAYING || !this.ui.modalPause) return;
+      this.state = GAME_STATE.PAUSED;
+      this.keys.clear();
+      this.player.vx = 0;
+      this.player.vy = 0;
+      this.audio.setBlizzardIntensity(0);
+      this.audio.setMusicDucked(true);
+
+      if (this.ui.pauseZonePill && this.currentZone) {
+        this.ui.pauseZonePill.textContent = this.currentZone.shortName || this.currentZone.name;
+      }
+      if (this.ui.pauseCoordsMeta) {
+        this.ui.pauseCoordsMeta.textContent = `X: ${Math.round(this.player.x)} • Y: ${Math.round(this.player.y)}`;
+      }
+
+      this.renderPauseMap();
+      this.renderPauseStoryList();
+      this.ui.modalPause.classList.add('active');
+    }
+
+    closePauseMenu() {
+      if (this.state !== GAME_STATE.PAUSED || !this.ui.modalPause) return;
+      this.ui.modalPause.classList.remove('active');
+      this.state = GAME_STATE.PLAYING;
+      this.keys.clear();
+      this.audio.setMusicDucked(false);
+      if (document.activeElement && typeof document.activeElement.blur === 'function') {
+        document.activeElement.blur();
+      }
+    }
+
+    getSortedCollectedShards() {
+      return this.collectedClues.slice().sort((a, b) => a.id - b.id);
+    }
+
+    renderPauseStoryList() {
+      if (!this.ui.pauseStoryList || !this.ui.pauseStoryCount) return;
+      const sorted = this.getSortedCollectedShards();
+      this.ui.pauseStoryCount.textContent = `${sorted.length}/${CONFIG.TOTAL_SHARDS_COUNT}`;
+
+      if (sorted.length === 0) {
+        this.ui.pauseStoryList.innerHTML = `
+          <p class="empty-state">
+            Dar nesurinkta nė viena tikroji žvaigždės šukė. Surastos istorijos dalys čia bus išrikiuotos pagal numerį (#1, #2, #3...).
+          </p>
+        `;
+        return;
+      }
+
+      this.ui.pauseStoryList.innerHTML = '';
+      for (const shard of sorted) {
+        const entry = document.createElement('article');
+        entry.className = 'pause-story-entry';
+        entry.innerHTML = `
+          <div class="pause-story-entry-head">
+            <span class="pause-story-entry-title">${shard.title}</span>
+            <span class="pause-story-entry-num">#${shard.id}</span>
+          </div>
+          <p class="pause-story-entry-zone">${shard.zoneName}</p>
+          <p class="pause-story-entry-text">${shard.storyText}</p>
+        `;
+        this.ui.pauseStoryList.appendChild(entry);
+      }
+    }
+
+    renderPauseMap() {
+      const canvas = this.ui.pauseMapCanvas;
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const mapW = canvas.width;
+      const mapH = canvas.height;
+      const scaleX = mapW / CONFIG.WORLD_WIDTH;
+      const scaleY = mapH / CONFIG.WORLD_HEIGHT;
+
+      ctx.save();
+      ctx.clearRect(0, 0, mapW, mapH);
+
+      // Fonas
+      ctx.fillStyle = '#091522';
+      ctx.fillRect(0, 0, mapW, mapH);
+
+      // 5 zonos
+      for (const zone of CONFIG.ZONES) {
+        const b = zone.bounds;
+        ctx.fillStyle = zone.palette.ground;
+        ctx.fillRect(b.x * scaleX, b.y * scaleY, b.w * scaleX, b.h * scaleY);
+        ctx.strokeStyle = 'rgba(182, 216, 245, 0.14)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(b.x * scaleX, b.y * scaleY, b.w * scaleX, b.h * scaleY);
+      }
+
+      // Reljefo detalės (ežero ledas, tarpeklis, tiltas, ola, takai)
+      for (const feat of CONFIG.TERRAIN_FEATURES) {
+        if (feat.type === 'ice_sheet') {
+          ctx.fillStyle = 'rgba(72, 148, 198, 0.52)';
+          roundedRectPath(ctx, feat.x * scaleX, feat.y * scaleY, feat.w * scaleX, feat.h * scaleY, 9);
+          ctx.fill();
+        } else if (feat.type === 'chasm') {
+          ctx.fillStyle = '#050b13';
+          ctx.fillRect(feat.x * scaleX, feat.y * scaleY, feat.w * scaleX, feat.h * scaleY);
+        } else if (feat.type === 'bridge') {
+          ctx.fillStyle = '#5fa7d6';
+          ctx.fillRect(feat.x * scaleX, feat.y * scaleY, feat.w * scaleX, feat.h * scaleY);
+        } else if (feat.type === 'cave_floor') {
+          ctx.fillStyle = 'rgba(42, 54, 68, 0.9)';
+          roundedRectPath(ctx, feat.x * scaleX, feat.y * scaleY, feat.w * scaleX, feat.h * scaleY, 7);
+          ctx.fill();
+        } else if (feat.type === 'path' && feat.points.length > 1) {
+          ctx.strokeStyle = 'rgba(210, 232, 248, 0.36)';
+          ctx.lineWidth = 4;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+          ctx.moveTo(feat.points[0][0] * scaleX, feat.points[0][1] * scaleY);
+          for (let i = 1; i < feat.points.length; i++) {
+            ctx.lineTo(feat.points[i][0] * scaleX, feat.points[i][1] * scaleY);
+          }
+          ctx.stroke();
+        }
+      }
+
+      // Pagrindinės kliūtys (be teksto etikečių)
+      for (const obs of CONFIG.OBSTACLES) {
+        if (obs.shape === 'rect') {
+          if (obs.kind === 'workshop') ctx.fillStyle = '#8b4e38';
+          else if (obs.kind === 'chasm_wall') ctx.fillStyle = 'rgba(5, 11, 19, 0.85)';
+          else if (obs.kind === 'cave_wall') ctx.fillStyle = '#1e2733';
+          else ctx.fillStyle = 'rgba(58, 76, 94, 0.78)';
+          ctx.fillRect(obs.x * scaleX, obs.y * scaleY, obs.w * scaleX, obs.h * scaleY);
+        } else if (obs.shape === 'circle') {
+          if (obs.kind === 'water_hole') ctx.fillStyle = '#0c2338';
+          else if (obs.kind === 'pine') ctx.fillStyle = 'rgba(40, 108, 80, 0.72)';
+          else ctx.fillStyle = 'rgba(72, 92, 112, 0.75)';
+          ctx.beginPath();
+          ctx.arc(obs.x * scaleX, obs.y * scaleY, Math.max(2.2, obs.r * scaleX), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // Dabartinės kameros matymo rėmelis
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([4, 3]);
+      ctx.strokeRect(
+        this.camera.x * scaleX,
+        this.camera.y * scaleY,
+        this.canvas.width * scaleX,
+        this.canvas.height * scaleY
+      );
+      ctx.setLineDash([]);
+
+      // Kontroliniai taškai (žiburiai)
+      for (const cp of this.checkpoints) {
+        ctx.fillStyle = cp.activated ? '#7fd4f5' : 'rgba(180, 204, 224, 0.45)';
+        ctx.beginPath();
+        ctx.arc(cp.x * scaleX, cp.y * scaleY, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+        if (cp.activated) {
+          ctx.strokeStyle = 'rgba(127, 212, 245, 0.5)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(cp.x * scaleX, cp.y * scaleY, 7.2, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+
+      // Aktyvios MVP šukės (nesurinktos – auksinės, surinktos – prislopintos)
+      for (const shard of this.shards) {
+        if (!shard.enabledInMvp) continue;
+        const sx = shard.x * scaleX;
+        const sy = shard.y * scaleY;
+        if (shard.collected) {
+          ctx.fillStyle = 'rgba(246, 209, 114, 0.35)';
+          ctx.beginPath();
+          ctx.arc(sx, sy, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillStyle = '#f6d172';
+          ctx.beginPath();
+          ctx.arc(sx, sy, 5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255, 244, 200, 0.85)';
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+        }
+      }
+
+      // Veikėjo dabartinė pozicija
+      const px = this.player.x * scaleX;
+      const py = this.player.y * scaleY;
+      ctx.strokeStyle = 'rgba(255, 110, 115, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(px, py, 9.5, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#c43b42';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(px, py, 5.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    openRiddleModal(questionObj, onAnswer) {
+      if (this.state !== GAME_STATE.PLAYING || !this.ui.modalRiddle || !questionObj) {
+        return false;
+      }
+
+      this.state = GAME_STATE.RIDDLE;
+      this.keys.clear();
+      this.player.vx = 0;
+      this.player.vy = 0;
+      this.audio.setMusicDucked(true);
+
+      this.activeRiddle = {
+        optionsCount: questionObj.options.length,
+        onAnswer,
+      };
+
+      this.ui.riddleQuestion.textContent = questionObj.question;
+      this.ui.riddleOptions.innerHTML = '';
+
+      questionObj.options.forEach((optText, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'riddle-option-btn';
+        btn.dataset.optionIndex = String(idx);
+
+        const badge = document.createElement('span');
+        badge.className = 'riddle-key-badge';
+        badge.textContent = String(idx + 1);
+
+        const label = document.createElement('span');
+        label.textContent = optText;
+
+        btn.appendChild(badge);
+        btn.appendChild(label);
+        btn.addEventListener('click', () => this.submitRiddleAnswer(idx));
+        this.ui.riddleOptions.appendChild(btn);
+      });
+
+      this.ui.modalRiddle.classList.add('active');
+      return true;
+    }
+
+    submitRiddleAnswer(selectedIndex) {
+      if (this.state !== GAME_STATE.RIDDLE || !this.activeRiddle) return;
+      const callback = this.activeRiddle.onAnswer;
+      this.closeRiddleModal();
+      if (typeof callback === 'function') {
+        callback(selectedIndex);
+      }
+    }
+
+    cancelRiddleModal() {
+      if (this.state !== GAME_STATE.RIDDLE || !this.activeRiddle) return;
+      const callback = this.activeRiddle.onAnswer;
+      this.closeRiddleModal();
+      if (typeof callback === 'function') {
+        callback(-1);
+      }
+    }
+
+    closeRiddleModal() {
+      if (!this.ui.modalRiddle) return;
+      this.ui.modalRiddle.classList.remove('active');
+      this.activeRiddle = null;
+      this.keys.clear();
+      if (this.state === GAME_STATE.RIDDLE) {
+        this.state = GAME_STATE.PLAYING;
+        this.audio.setMusicDucked(false);
+      }
+      if (document.activeElement && typeof document.activeElement.blur === 'function') {
+        document.activeElement.blur();
+      }
     }
 
     showToast(message, tone = 'default') {
@@ -636,6 +994,7 @@
         if (dist <= CONFIG.SHARD_COLLECT_RADIUS) {
           shard.collected = true;
           this.collectedClues.push(shard);
+          this.collectedClues.sort((a, b) => a.id - b.id);
           this.audio.playShardPickup();
           this.renderSidebarClues();
           this.openStoryCard(shard, false);
@@ -796,6 +1155,11 @@
     }
 
     update(dt) {
+      // Pauzės metu visiškai sustabdome viską: laikmačius, judėjimą, šuolį, pavojus ir animacijas
+      if (this.state === GAME_STATE.PAUSED) {
+        return;
+      }
+
       this.elapsedVisualTime += dt;
       this.updateSnowfall(dt);
 
@@ -1124,9 +1488,10 @@
     }
 
     renderSidebarClues() {
-      this.ui.cluesCount.textContent = `${this.collectedClues.length}/${CONFIG.TOTAL_SHARDS_COUNT}`;
+      const sorted = this.getSortedCollectedShards();
+      this.ui.cluesCount.textContent = `${sorted.length}/${CONFIG.TOTAL_SHARDS_COUNT}`;
 
-      if (this.collectedClues.length === 0) {
+      if (sorted.length === 0) {
         this.ui.cluesList.innerHTML = `
           <p class="empty-state">
             Surink žvaigždės šukes žemėlapyje – čia kaupsis 50 metų senumo paslapties įkalčiai.
@@ -1136,7 +1501,7 @@
       }
 
       this.ui.cluesList.innerHTML = '';
-      for (const shard of this.collectedClues) {
+      for (const shard of sorted) {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'clue-item';
