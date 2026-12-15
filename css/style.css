@@ -1290,3 +1290,67 @@ body {
 .hud-key-chip.is-unlocked .hud-stat-value {
   color: #8cf0ac;
 }
+
+/* Points HUD chip & Penguin gift interaction button (13 trukdis) */
+.hud-score-chip {
+  border-color: rgba(246, 209, 114, 0.34);
+}
+
+.hud-score-chip .hud-stat-value {
+  color: #ffe28a;
+}
+
+.stage-action-btn {
+  position: absolute;
+  left: 50%;
+  bottom: 44px;
+  transform: translateX(-50%);
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 16px;
+  font-family: var(--font-ui);
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #102030;
+  background: linear-gradient(180deg, #ffe28a 0%, #efb849 100%);
+  border: 1.5px solid #fff3c4;
+  border-radius: 999px;
+  box-shadow: 0 8px 22px rgba(4, 12, 22, 0.55);
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, filter 0.14s ease;
+}
+
+.stage-action-btn:hover {
+  transform: translateX(-50%) translateY(-2px);
+  box-shadow: 0 10px 26px rgba(4, 12, 22, 0.65);
+  filter: brightness(1.04);
+}
+
+.stage-action-btn.is-insufficient {
+  color: #f3f7fc;
+  background: rgba(24, 42, 62, 0.92);
+  border-color: rgba(240, 194, 89, 0.45);
+}
+
+.stage-action-btn kbd {
+  padding: 1px 6px;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: inherit;
+  background: rgba(0, 0, 0, 0.16);
+  border: 1px solid rgba(0, 0, 0, 0.22);
+  border-radius: 5px;
+}
+
+.stage-action-btn.is-insufficient kbd {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+.stage-action-btn[hidden] {
+  display: none;
+}
+

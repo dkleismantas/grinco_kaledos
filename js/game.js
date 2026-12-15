@@ -225,10 +225,13 @@
         shards: document.getElementById('hud-shards'),
         keys: document.getElementById('hud-keys'),
         keyChip: document.getElementById('hud-key-chip'),
+        score: document.getElementById('hud-score'),
+        scoreChip: document.getElementById('hud-score-chip'),
         lives: document.getElementById('hud-lives'),
         checkpointLabel: document.getElementById('hud-checkpoint-label'),
         speedLabel: document.getElementById('hud-speed-label'),
         stageToast: document.getElementById('stage-toast'),
+        stageActionBtn: document.getElementById('stage-action-btn'),
         sabotageCount: document.getElementById('sabotage-count'),
         sabotageList: document.getElementById('sabotage-list'),
         cluesCount: document.getElementById('clues-count'),
@@ -382,9 +385,63 @@
         collected: false,
       }));
       this.collectedClues = [];
+      this.score = 0;
+      this.gifts = (CONFIG.GIFT_PICKUPS || []).map((g) => ({
+        ...g,
+        collected: false,
+      }));
+      this.activeActionPrompt = null;
+      this.setActionPrompt(null);
       this.currentZone = this.findZoneAt(this.player.x, this.player.y);
 
       this.updateCamera(1);
+    }
+
+    addScore(amount) {
+      if (!amount || amount <= 0) return this.score;
+      this.score += amount;
+      if (this.ui.score) {
+        this.ui.score.textContent = String(this.score);
+      }
+      return this.score;
+    }
+
+    spendScore(amount) {
+      if (!amount || amount <= 0) return true;
+      if (this.score < amount) return false;
+      this.score -= amount;
+      if (this.ui.score) {
+        this.ui.score.textContent = String(this.score);
+      }
+      return true;
+    }
+
+    getScore() {
+      return this.score;
+    }
+
+    setActionPrompt(promptConfig) {
+      const btn = this.ui.stageActionBtn;
+      if (!btn) return;
+      if (!promptConfig || this.state !== GAME_STATE.PLAYING) {
+        this.activeActionPrompt = null;
+        btn.hidden = true;
+        return;
+      }
+      this.activeActionPrompt = promptConfig;
+      btn.hidden = false;
+      btn.classList.toggle('is-insufficient', Boolean(promptConfig.insufficient));
+      const desiredHtml = `${promptConfig.label} <kbd>${promptConfig.key || 'E'}</kbd>`;
+      if (btn.innerHTML !== desiredHtml) {
+        btn.innerHTML = desiredHtml;
+      }
+    }
+
+    triggerActionPrompt() {
+      if (this.state !== GAME_STATE.PLAYING || !this.activeActionPrompt) return;
+      if (typeof this.activeActionPrompt.onTrigger === 'function') {
+        this.activeActionPrompt.onTrigger();
+      }
     }
 
     getActiveMvpShards() {
@@ -403,9 +460,14 @@
         camera: this.camera,
         remainingTime: this.remainingTime,
         lives: this.lives,
+        score: this.score,
         currentZone: this.currentZone,
         damagePlayer: (amount = 1, source = 'Grinčo trukdis') => this.damagePlayer(amount, source),
         showToast: (msg, tone) => this.showToast(msg, tone),
+        addScore: (amount) => this.addScore(amount),
+        spendScore: (amount) => this.spendScore(amount),
+        getScore: () => this.getScore(),
+        setActionPrompt: (cfg) => this.setActionPrompt(cfg),
         openRiddleModal: (questionObj, onAnswer) => this.openRiddleModal(questionObj, onAnswer),
         closeRiddleModal: () => this.closeRiddleModal(),
       };
@@ -470,6 +532,12 @@
           return;
         }
 
+        if (this.state === GAME_STATE.PLAYING && key === 'e' && this.activeActionPrompt) {
+          e.preventDefault();
+          this.triggerActionPrompt();
+          return;
+        }
+
         if (this.state === GAME_STATE.STORY_CARD && (key === 'enter' || key === ' ')) {
           e.preventDefault();
           if (this.typewriter.visibleChars < this.typewriter.fullText.length) {
@@ -493,6 +561,15 @@
         this.audio.ensureContext();
         this.startExpedition();
       });
+
+      if (this.ui.stageActionBtn) {
+        this.ui.stageActionBtn.addEventListener('click', () => {
+          this.triggerActionPrompt();
+          if (document.activeElement && typeof document.activeElement.blur === 'function') {
+            document.activeElement.blur();
+          }
+        });
+      }
 
       if (this.ui.btnPauseResume) {
         this.ui.btnPauseResume.addEventListener('click', () => this.closePauseMenu());
@@ -599,6 +676,7 @@
 
     openPauseMenu() {
       if (this.state !== GAME_STATE.PLAYING || !this.ui.modalPause) return;
+      this.setActionPrompt(null);
       this.state = GAME_STATE.PAUSED;
       this.keys.clear();
       this.player.vx = 0;
@@ -972,13 +1050,35 @@
               cp.savedRemainingTime = this.remainingTime;
             }
             this.activeCheckpoint = cp;
+            let bonusText = '';
+            if (isFirstActivation && !cp.isInitial) {
+              const reward = (CONFIG.SCORE_REWARDS && CONFIG.SCORE_REWARDS.checkpoint) || 20;
+              this.addScore(reward);
+              bonusText = ` (+${reward} tšk.)`;
+            }
             this.audio.playCheckpoint();
             this.showToast(
-              `Kontrolinis taškas „${cp.name}“ išsaugotas (${formatCountdown(cp.savedRemainingTime)}).`,
+              `Kontrolinis taškas „${cp.name}“ išsaugotas (${formatCountdown(cp.savedRemainingTime)})${bonusText}.`,
               'gold'
             );
             this.updateHud();
           }
+        }
+      }
+    }
+
+    checkGiftCollection() {
+      if (!this.gifts || !this.gifts.length) return;
+      for (const gift of this.gifts) {
+        if (gift.collected) continue;
+        const dist = Math.hypot(this.player.x - gift.x, this.player.y - gift.y);
+        if (dist <= CONFIG.SHARD_COLLECT_RADIUS) {
+          gift.collected = true;
+          const pts = gift.value || (CONFIG.SCORE_REWARDS && CONFIG.SCORE_REWARDS.giftPickup) || 25;
+          this.addScore(pts);
+          this.audio.playCollect();
+          this.showToast(`Rasta kalėdinė dovanėlė! +${pts} tšk. (Iš viso: ${this.score} tšk.)`, 'gold');
+          this.updateHud();
         }
       }
     }
@@ -995,6 +1095,8 @@
           shard.collected = true;
           this.collectedClues.push(shard);
           this.collectedClues.sort((a, b) => a.id - b.id);
+          const reward = (CONFIG.SCORE_REWARDS && CONFIG.SCORE_REWARDS.shard) || 50;
+          this.addScore(reward);
           this.audio.playShardPickup();
           this.renderSidebarClues();
           this.openStoryCard(shard, false);
@@ -1006,6 +1108,7 @@
 
     openStoryCard(shard, isReplayReview = false) {
       this.stopTypewriter();
+      this.setActionPrompt(null);
       this.keys.clear();
 
       this.state = GAME_STATE.STORY_CARD;
@@ -1247,6 +1350,7 @@
       }
 
       this.checkCheckpoints();
+      this.checkGiftCollection();
       this.checkShardCollection();
       this.updateCamera(dt * 8);
       this.updateHud();
@@ -1359,6 +1463,9 @@
         this.ui.coords.textContent = `X: ${Math.round(this.player.x)} • Y: ${Math.round(this.player.y)}`;
       }
       this.ui.shards.textContent = `${this.getCollectedShardsCount()}/${CONFIG.TOTAL_SHARDS_COUNT}`;
+      if (this.ui.score) {
+        this.ui.score.textContent = String(this.score);
+      }
 
       if (this.ui.keys) {
         let keyProg = null;
@@ -1552,6 +1659,7 @@
       this.sabotageManager.renderUnderPlayer(ctx, sabotageContext);
 
       this.renderCheckpoints(ctx);
+      this.renderGifts(ctx);
       this.renderShards(ctx);
       this.renderObstacles(ctx);
       this.renderPlayer(ctx);
@@ -1840,6 +1948,60 @@
       }
 
       ctx.restore();
+    }
+
+    renderGifts(ctx) {
+      if (!this.gifts || !this.gifts.length) return;
+      const t = this.elapsedVisualTime;
+
+      for (const gift of this.gifts) {
+        if (gift.collected) continue;
+        const bob = Math.sin(t * 3.1 + gift.x * 0.02) * 3;
+
+        ctx.save();
+        ctx.translate(gift.x, gift.y);
+
+        // Šiltas švytėjimas po dovanėle
+        const glow = ctx.createRadialGradient(0, 0, 3, 0, 0, 24);
+        glow.addColorStop(0, 'rgba(255, 224, 128, 0.34)');
+        glow.addColorStop(1, 'rgba(255, 224, 128, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(0, 0, 24, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Šešėlis
+        ctx.fillStyle = 'rgba(4, 12, 22, 0.42)';
+        ctx.beginPath();
+        ctx.ellipse(0, 11, 12, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Dėžutė su kaspinu
+        ctx.translate(0, bob);
+        const w = 18;
+        const h = 16;
+        ctx.fillStyle = gift.color || '#e05353';
+        roundedRectPath(ctx, -w / 2, -h / 2, w, h, 3);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        // Kaspinas
+        ctx.fillStyle = gift.ribbon || '#ffd966';
+        ctx.fillRect(-2.2, -h / 2, 4.4, h);
+        ctx.fillRect(-w / 2, -2.2, w, 4.4);
+
+        // Kaspinėlio kilpos viršuje
+        ctx.strokeStyle = gift.ribbon || '#ffd966';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(-3.5, -h / 2 - 2, 3.6, 2.2, -0.4, 0, Math.PI * 2);
+        ctx.ellipse(3.5, -h / 2 - 2, 3.6, 2.2, 0.4, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.restore();
+      }
     }
 
     renderShards(ctx) {

@@ -591,6 +591,11 @@
       this.playTone(1174.66, 0.36, 'triangle', 0.08, 0.16); // D6
     }
 
+    playCollect() {
+      this.playTone(659.25, 0.12, 'triangle', 0.075, 0); // E5
+      this.playTone(987.77, 0.22, 'sine', 0.08, 0.07); // B5
+    }
+
     playCheckpoint() {
       this.playTone(392.0, 0.16, 'triangle', 0.07, 0); // G4
       this.playTone(523.25, 0.24, 'triangle', 0.08, 0.09); // C5

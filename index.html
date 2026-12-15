@@ -60,6 +60,14 @@
             </div>
           </div>
 
+          <div class="hud-stat-chip hud-score-chip" id="hud-score-chip" title="Surinkti ekspedicijos taškai (galima panaudoti dovanoms)">
+            <span class="stat-icon" aria-hidden="true">🎁</span>
+            <div class="stat-content">
+              <span class="hud-label">Taškai</span>
+              <span class="hud-stat-value" id="hud-score">0</span>
+            </div>
+          </div>
+
           <div class="hud-stat-chip" title="Gyvybės (praradus visas 3 – grįžtama į kontrolinį tašką su jo laiku)">
             <div class="stat-content">
               <span class="hud-label">Gyvybės</span>
@@ -109,6 +117,11 @@
 
           <!-- Floating status toast (checkpoint / respawn / zone notice) -->
           <div class="stage-toast" id="stage-toast" role="status" aria-live="polite"></div>
+
+          <!-- Contextual interaction button (pvz., atiduoti dovaną piktiems pingvinams) -->
+          <button type="button" class="stage-action-btn" id="stage-action-btn" hidden>
+            🎁 Atiduoti dovaną pingvinams (-50 tšk.) <kbd>E</kbd>
+          </button>
 
           <!-- Compact bottom controls hint -->
           <div class="controls-bar" aria-label="Valdymo užuomina">

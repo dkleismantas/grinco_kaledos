@@ -5,10 +5,11 @@
  * (gruodžio 2–22 d.) nekeičiant pagrindinio judėjimo ar žaidimo ciklo kodo.
  *
  * MVP būsena:
- * - Įgyvendinti 1–12 Grinčo trukdžiai: „Klampios pusnys“, „Varvekliai“, „Anglių lietus“,
+ * - Įgyvendinti 1–13 Grinčo trukdžiai: „Klampios pusnys“, „Varvekliai“, „Anglių lietus“,
  *   „Apversti ženklai“, „Užrakinti vartai ir 3 rakto dalys“, „Žali pėdsakai ant ledo“,
  *   „Sumaišytos šukės“, „Pūga ir sniego kauburiai“, „Žalias rūkas“, „Šviesos bijantys
- *   šikšnosparniai“, „Ledo kerai“ ir „Sargas su mįsle“ (registruojami per `registerSabotages`). 13–21 trukdžiai dar neįgyvendinti.
+ *   šikšnosparniai“, „Ledo kerai“, „Sargas su mįsle“ ir „Pikti pingvinai“
+ *   (registruojami per `registerSabotages`). 14–21 trukdžiai dar neįgyvendinti.
  * - `computeSpeedMultiplier(context)` grąžina 1.0, kol veikėjas nestovi pusnyje.
  * - Neprivalomi `getStatusLabel`, `getOverheadBadge`, `transformInput`, `getExtraObstacles` ir
  *   `renderScreenOverlay` leidžia trukdžiams keisti valdymą, kliūtis, HUD ir ekrano efektus.
@@ -1581,6 +1582,10 @@
           if (Math.hypot(player.x - k.x, player.y - k.y) <= settings.collectRadius + player.radius * 0.5) {
             collectedIds.add(k.id);
             const count = collectedIds.size;
+            const pts = (context.config.SCORE_REWARDS && context.config.SCORE_REWARDS.keyPiece) || 30;
+            if (typeof context.addScore === 'function') {
+              context.addScore(pts);
+            }
 
             if (context.game && context.game.audio && typeof context.game.audio.playCheckpoint === 'function') {
               context.game.audio.playCheckpoint();
@@ -1589,13 +1594,13 @@
             if (count >= total) {
               unlocked = true;
               context.showToast(
-                `Surinktos visos ${total}/${total} rakto dalys! Grinčo olos vartai atrakinti!`,
+                `Surinktos visos ${total}/${total} rakto dalys (+${pts} tšk.)! Grinčo olos vartai atrakinti!`,
                 'gold'
               );
             } else {
               const missing = total - count;
               context.showToast(
-                `Rasta rakto dalis (${count}/${total})! Liko surasti dar ${missing}.`,
+                `Rasta rakto dalis (${count}/${total}, +${pts} tšk.)! Liko surasti dar ${missing}.`,
                 'gold'
               );
             }
@@ -3793,12 +3798,16 @@
             solved = true;
             statusText = 'Sargas pasitraukė';
             statusTimer = 3.5;
+            const pts = (context.config.SCORE_REWARDS && context.config.SCORE_REWARDS.riddle) || 40;
+            if (typeof context.addScore === 'function') {
+              context.addScore(pts);
+            }
             spawnFrostBurst(cfg.x, cfg.y, '#ffe082');
             if (context.game && context.game.audio) {
               context.game.audio.playCollect();
             }
             context.showToast(
-              '„Teisingai!“ Sniego senis pasitraukė ir atvėrė kelią per ledo tiltą.',
+              `„Teisingai!“ (+${pts} tšk.) Sniego senis pasitraukė ir atvėrė kelią per ledo tiltą.`,
               'gold'
             );
           } else {
@@ -4096,6 +4105,467 @@
   }
 
   /**
+   * 13 trukdis (gr. 14 d.) – Pikti pingvinai.
+   * Kalėdų Senelis per Kalėdas pamiršo pingvinus: Užšalusio ežero zonoje ir ant
+   * Griūvančio ledo tilto pikti pingvinai vejasi ir puola veikėją (-1 snaigė), kol
+   * šis neatiduoda jiems 50 taškų dovanos (klavišu E arba mygtuku). Išėjus iš zonos
+   * dovanos anuliuojasi ir sugrįžus pingvinai vėl prašo dovanų.
+   */
+  function createAngryPenguinsSabotage() {
+    let penguins = [];
+    let appeasedZones = {};
+    let promptShown = false;
+    let statusTimer = 0;
+    let statusText = '';
+    let sparkles = [];
+
+    function spawnPenguins(config) {
+      const list = config.ANGRY_PENGUINS || [];
+      return list.map((p) => ({
+        id: p.id,
+        zoneId: p.zoneId || 'frozen_lake',
+        homeX: p.x,
+        homeY: p.y,
+        x: p.x,
+        y: p.y,
+        patrolRx: p.patrolRx || 46,
+        patrolRy: p.patrolRy || 30,
+        phase: p.phase || 0,
+        facingX: -1,
+        waddle: p.phase || 0,
+        chasing: false,
+      }));
+    }
+
+    function isZoneAppeased(zoneId) {
+      return Boolean(appeasedZones[zoneId]);
+    }
+
+    function getZoneMoveBounds(zoneId, config) {
+      if (zoneId === 'ice_bridge') {
+        const bridge = (config.TERRAIN_FEATURES || []).find((f) => f.type === 'bridge');
+        if (bridge) {
+          return {
+            minX: bridge.x + 115,
+            maxX: bridge.x + bridge.w - 55,
+            minY: bridge.y + 22,
+            maxY: bridge.y + bridge.h - 22,
+          };
+        }
+        return { minX: 1500, maxX: 2145, minY: 732, maxY: 828 };
+      }
+      const lakeZone = (config.ZONES || []).find((z) => z.id === 'frozen_lake');
+      const b = lakeZone ? lakeZone.bounds : { x: 1280, y: 1140, w: 2020, h: 1060 };
+      return {
+        minX: b.x + 230,
+        maxX: b.x + b.w - 210,
+        minY: b.y + 150,
+        maxY: b.y + b.h - 190,
+      };
+    }
+
+    function isPlayerInZoneBounds(player, zoneId, config, margin = 0) {
+      const zone = (config.ZONES || []).find((z) => z.id === zoneId);
+      if (!zone) return false;
+      const b = zone.bounds;
+      return (
+        player.x >= b.x - margin &&
+        player.x <= b.x + b.w + margin &&
+        player.y >= b.y - margin &&
+        player.y <= b.y + b.h + margin
+      );
+    }
+
+    function spawnGiftSparkles(x, y) {
+      const colors = ['#ffe082', '#ff7b7b', '#8cf0ac', '#ffffff'];
+      for (let i = 0; i < 14; i++) {
+        const ang = (Math.PI * 2 * i) / 14 + (Math.random() - 0.5) * 0.25;
+        const spd = 38 + Math.random() * 78;
+        sparkles.push({
+          x,
+          y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 12,
+          r: 2.2 + Math.random() * 2.6,
+          life: 0.5 + Math.random() * 0.45,
+          maxLife: 0.95,
+          color: colors[i % colors.length],
+        });
+      }
+    }
+
+    function tryGiveGift(context, targetZoneId) {
+      if (!targetZoneId || isZoneAppeased(targetZoneId)) return;
+      const settings = context.config.ANGRY_PENGUINS_SETTINGS || { giftCost: 50 };
+      const cost = settings.giftCost || 50;
+      const currentScore = typeof context.getScore === 'function' ? context.getScore() : 0;
+
+      if (currentScore < cost) {
+        const missing = cost - currentScore;
+        if (context.game && context.game.audio) {
+          context.game.audio.playTone(220, 0.1, 'triangle', 0.04, 0);
+        }
+        context.showToast(
+          `Nepakanka taškų dovanai! Reikia ${cost} tšk. (turi ${currentScore}, trūksta ${missing}). Surink dovanėlių arba šukių.`,
+          'warning'
+        );
+        return;
+      }
+
+      const spent = typeof context.spendScore === 'function' ? context.spendScore(cost) : false;
+      if (!spent) return;
+
+      appeasedZones[targetZoneId] = true;
+      promptShown = false;
+      statusText = 'Pingvinai nurimo';
+      statusTimer = 4.0;
+      if (typeof context.setActionPrompt === 'function') {
+        context.setActionPrompt(null);
+      }
+
+      for (const pen of penguins) {
+        if (pen.zoneId !== targetZoneId) continue;
+        pen.chasing = false;
+        spawnGiftSparkles(pen.x, pen.y);
+      }
+
+      if (context.game && context.game.audio) {
+        context.game.audio.playCheckpoint();
+      }
+      const zoneMsg =
+        targetZoneId === 'ice_bridge'
+          ? 'tilto pingvinas nurimo ir leidžia saugiai pereiti tiltą.'
+          : 'ežero pingvinai nurimo ir leidžia saugiai praeiti (išėjus iš zonos vėl prašys dovanos).';
+      context.showToast(`„Ačiū už dovaną!“ Atidavei ${cost} tšk. – ${zoneMsg}`, 'gold');
+    }
+
+    return {
+      id: 'grinch-13-angry-penguins',
+      day: 14,
+      name: 'Pikti pingvinai',
+      shortDescription:
+        'Pamiršti pingvinai ant ežero ir tilto puola (-1 snaigė), kol neatiduodi 50 tšk. dovanos (E).',
+      enabled: true,
+
+      init(context) {
+        penguins = spawnPenguins(context.config);
+        appeasedZones = {};
+        promptShown = false;
+        statusTimer = 0;
+        statusText = '';
+        sparkles = [];
+        if (typeof context.setActionPrompt === 'function') {
+          context.setActionPrompt(null);
+        }
+      },
+
+      reset(context, reason) {
+        penguins = spawnPenguins(context.config);
+        promptShown = false;
+        sparkles = [];
+        if (typeof context.setActionPrompt === 'function') {
+          context.setActionPrompt(null);
+        }
+        if (reason === 'restart') {
+          appeasedZones = {};
+          statusTimer = 0;
+          statusText = '';
+        }
+      },
+
+      onDisable(context) {
+        promptShown = false;
+        statusTimer = 0;
+        statusText = '';
+        sparkles = [];
+        if (typeof context.setActionPrompt === 'function') {
+          context.setActionPrompt(null);
+        }
+      },
+
+      getStatusLabel() {
+        if (statusTimer > 0 && statusText) {
+          return statusText;
+        }
+        if (promptShown) {
+          return '🐧 Pikti pingvinai (E – dovana)';
+        }
+        return null;
+      },
+
+      update(dt, context) {
+        const settings = context.config.ANGRY_PENGUINS_SETTINGS || {
+          giftCost: 50,
+          interactRadius: 235,
+          aggroRadius: 265,
+          penguinRadius: 15,
+          patrolSpeed: 1.35,
+          chaseSpeed: 122,
+          maxLeash: 230,
+        };
+        const player = context.player;
+        const t = context.game ? context.game.elapsedVisualTime : 0;
+
+        if (statusTimer > 0) {
+          statusTimer = Math.max(0, statusTimer - dt);
+        }
+
+        // Dalelių atnaujinimas
+        for (let i = sparkles.length - 1; i >= 0; i--) {
+          const sp = sparkles[i];
+          sp.life -= dt;
+          if (sp.life <= 0) {
+            sparkles.splice(i, 1);
+            continue;
+          }
+          sp.x += sp.vx * dt;
+          sp.y += sp.vy * dt;
+          sp.vx *= 0.94;
+          sp.vy *= 0.94;
+        }
+
+        // Išėjus iš zonos (su 35 px buferiu, kad nemirksėtų ant ribos), tos zonos dovanos anuliuojasi
+        for (const zId of Object.keys(appeasedZones)) {
+          if (appeasedZones[zId] && !isPlayerInZoneBounds(player, zId, context.config, 35)) {
+            appeasedZones[zId] = false;
+          }
+        }
+
+        let nearestAngryDist = Infinity;
+        let nearestAngryZoneId = null;
+
+        for (const pen of penguins) {
+          const zoneAppeased = isZoneAppeased(pen.zoneId);
+          const bounds = getZoneMoveBounds(pen.zoneId, context.config);
+          const playerInThisZone = isPlayerInZoneBounds(player, pen.zoneId, context.config, 25);
+
+          const patrolX = pen.homeX + Math.cos(t * settings.patrolSpeed + pen.phase) * pen.patrolRx;
+          const patrolY = pen.homeY + Math.sin(t * settings.patrolSpeed * 1.15 + pen.phase) * pen.patrolRy;
+
+          const dxP = player.x - pen.x;
+          const dyP = player.y - pen.y;
+          const distP = Math.hypot(dxP, dyP) || 0.001;
+
+          if (!zoneAppeased && distP < nearestAngryDist) {
+            nearestAngryDist = distP;
+            nearestAngryZoneId = pen.zoneId;
+          }
+
+          if (!zoneAppeased && playerInThisZone && distP < settings.aggroRadius) {
+            pen.chasing = true;
+            pen.x += (dxP / distP) * settings.chaseSpeed * dt;
+            pen.y += (dyP / distP) * settings.chaseSpeed * dt;
+            if (Math.abs(dxP) > 1) pen.facingX = dxP >= 0 ? 1 : -1;
+            pen.waddle += dt * 11;
+          } else {
+            pen.chasing = false;
+            const toX = patrolX - pen.x;
+            const toY = patrolY - pen.y;
+            pen.x += toX * Math.min(1, dt * 2.6);
+            pen.y += toY * Math.min(1, dt * 2.6);
+            if (Math.abs(toX) > 1) pen.facingX = toX >= 0 ? 1 : -1;
+            pen.waddle += dt * (zoneAppeased ? 4.5 : 6.2);
+          }
+
+          // Neleidžiame pingvinams nutolti per toli nuo savo vietos ar išeiti iš ežero / tilto
+          const ldx = pen.x - pen.homeX;
+          const ldy = pen.y - pen.homeY;
+          const ldist = Math.hypot(ldx, ldy);
+          if (ldist > settings.maxLeash) {
+            pen.x = pen.homeX + (ldx / ldist) * settings.maxLeash;
+            pen.y = pen.homeY + (ldy / ldist) * settings.maxLeash;
+          }
+          pen.x = Math.max(bounds.minX, Math.min(bounds.maxX, pen.x));
+          pen.y = Math.max(bounds.minY, Math.min(bounds.maxY, pen.y));
+
+          // Žala tik kol tos zonos pingvinams dovana neatiduota
+          if (!zoneAppeased) {
+            const hitDist = Math.hypot(player.x - pen.x, player.y - pen.y);
+            if (hitDist <= settings.penguinRadius + player.radius * 0.78) {
+              const livesBefore = context.lives;
+              const hit = context.damagePlayer(1, 'Piktas pingvinas');
+              if (hit && livesBefore <= 1) {
+                return;
+              }
+            }
+          }
+        }
+
+        // Dovanos atidavimo mygtukas / sąveikos užuomina, kai priartėjama prie piktų pingvinų
+        if (nearestAngryZoneId && nearestAngryDist <= settings.interactRadius) {
+          promptShown = true;
+          const cost = settings.giftCost || 50;
+          const currentScore = typeof context.getScore === 'function' ? context.getScore() : 0;
+          const canAfford = currentScore >= cost;
+          const targetZone = nearestAngryZoneId;
+          if (typeof context.setActionPrompt === 'function') {
+            context.setActionPrompt({
+              label: canAfford
+                ? `🎁 Atiduoti dovaną pingvinams (-${cost} tšk.)`
+                : `🎁 Dovanai pingvinams reikia ${cost} tšk. (turi ${currentScore})`,
+              key: 'E',
+              insufficient: !canAfford,
+              onTrigger: () => tryGiveGift(context, targetZone),
+            });
+          }
+        } else if (promptShown) {
+          promptShown = false;
+          if (typeof context.setActionPrompt === 'function') {
+            context.setActionPrompt(null);
+          }
+        }
+      },
+
+      renderOverPlayer(ctx, context) {
+        const t = context.game ? context.game.elapsedVisualTime : 0;
+
+        for (const pen of penguins) {
+          const zoneAppeased = isZoneAppeased(pen.zoneId);
+          const waddleTilt = Math.sin(pen.waddle) * (pen.chasing ? 0.16 : 0.08);
+          const hop = Math.abs(Math.sin(pen.waddle)) * (pen.chasing ? 3.2 : 1.5);
+
+          ctx.save();
+          ctx.translate(pen.x, pen.y);
+
+          // Šešėlis ant ledo
+          ctx.fillStyle = 'rgba(5, 14, 26, 0.42)';
+          ctx.beginPath();
+          ctx.ellipse(0, 12, 13, 5.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Jei nuramintas – šalia padėta maža kalėdinė dovanėlė
+          if (zoneAppeased) {
+            ctx.save();
+            ctx.translate(16, 6);
+            ctx.fillStyle = '#e05353';
+            ctx.fillRect(-5.5, -5, 11, 10);
+            ctx.fillStyle = '#ffd966';
+            ctx.fillRect(-1.3, -5, 2.6, 10);
+            ctx.fillRect(-5.5, -1.3, 11, 2.6);
+            ctx.restore();
+          }
+
+          ctx.translate(0, -hop);
+          ctx.rotate(waddleTilt);
+          if (pen.facingX < 0) {
+            ctx.scale(-1, 1);
+          }
+
+          // Oranžinės letenėlės
+          ctx.fillStyle = '#f28c28';
+          ctx.beginPath();
+          ctx.ellipse(-4.5, 10.5, 4.2, 2.2, 0, 0, Math.PI * 2);
+          ctx.ellipse(4.5, 10.5, 4.2, 2.2, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Plasnojantys sparneliai
+          const flap = Math.sin(pen.waddle * 1.4) * (pen.chasing ? 0.45 : 0.18);
+          ctx.fillStyle = '#182433';
+          ctx.save();
+          ctx.translate(-10, -1);
+          ctx.rotate(-0.35 - flap);
+          ctx.beginPath();
+          ctx.ellipse(0, 3, 3.4, 8, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+
+          ctx.save();
+          ctx.translate(10, -1);
+          ctx.rotate(0.35 + flap);
+          ctx.beginPath();
+          ctx.ellipse(0, 3, 3.4, 8, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+
+          // Kūnas (tamsiai mėlynas / juodas)
+          ctx.fillStyle = '#1b2838';
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 11, 13, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(182, 218, 245, 0.35)';
+          ctx.lineWidth = 1.1;
+          ctx.stroke();
+
+          // Baltas pilvukas
+          ctx.fillStyle = '#eef6fc';
+          ctx.beginPath();
+          ctx.ellipse(1.5, 2, 7.2, 9.2, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Galva
+          ctx.fillStyle = '#1b2838';
+          ctx.beginPath();
+          ctx.arc(0, -10.5, 8.2, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Balti skruostukai
+          ctx.fillStyle = '#eef6fc';
+          ctx.beginPath();
+          ctx.arc(2.2, -9.8, 5.2, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Oranžinis snapelis
+          ctx.fillStyle = '#f59227';
+          ctx.beginPath();
+          ctx.moveTo(6.5, -11.5);
+          ctx.lineTo(13, -9.5);
+          ctx.lineTo(6.5, -7.8);
+          ctx.closePath();
+          ctx.fill();
+
+          if (!zoneAppeased) {
+            // Pikta akis + surauktas antakis
+            ctx.fillStyle = '#101822';
+            ctx.beginPath();
+            ctx.arc(3.8, -11.2, 1.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = '#d9383a';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(0.8, -14.4);
+            ctx.lineTo(6.4, -12.6);
+            ctx.stroke();
+
+            // Virš galvos subtilus pykčio ženklas (kai vejasi)
+            if (pen.chasing) {
+              const pulse = 0.75 + 0.25 * Math.sin(t * 10 + pen.phase);
+              ctx.save();
+              ctx.scale(pen.facingX < 0 ? -1 : 1, 1);
+              ctx.fillStyle = `rgba(255, 92, 92, ${pulse})`;
+              ctx.beginPath();
+              ctx.arc(0, -24, 3.2, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
+            }
+          } else {
+            // Linksma, nurimusi akytė (lankelis)
+            ctx.strokeStyle = '#182433';
+            ctx.lineWidth = 1.7;
+            ctx.beginPath();
+            ctx.arc(3.8, -10.6, 2.2, Math.PI * 1.1, Math.PI * 1.9);
+            ctx.stroke();
+          }
+
+          ctx.restore();
+        }
+
+        // Šventinės kibirkštėlės atidavus dovaną
+        for (const sp of sparkles) {
+          const alpha = Math.max(0, sp.life / sp.maxLife);
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = sp.color;
+          ctx.beginPath();
+          ctx.arc(sp.x, sp.y, sp.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      },
+    };
+  }
+
+  /**
    * Užregistruoja visus šiuo metu įgyvendintus Grinčo trukdžius.
    * Kiekvienas naujas trukdis pridedamas čia vienu `manager.register(...)` skambučiu.
    */
@@ -4112,6 +4582,7 @@
     manager.register(createCaveBatsSabotage());
     manager.register(createFrostPinesSabotage());
     manager.register(createRiddleGuardianSabotage());
+    manager.register(createAngryPenguinsSabotage());
   }
 
   StolenStar.SabotageManager = SabotageManager;

@@ -469,6 +469,41 @@
       ],
     },
 
+    // Taškų sistema (kaupiami už šukes, raktus, mįslę, žiburius ir dovanėles žemėlapyje)
+    SCORE_REWARDS: {
+      shard: 50,
+      keyPiece: 30,
+      riddle: 40,
+      checkpoint: 20,
+      giftPickup: 25,
+    },
+    GIFT_PICKUPS: [
+      { id: 'gift-1', x: 560, y: 1620, value: 25, color: '#e05353', ribbon: '#ffd966' },
+      { id: 'gift-2', x: 1185, y: 1715, value: 25, color: '#4db886', ribbon: '#ffe27a' },
+      { id: 'gift-3', x: 1410, y: 1565, value: 25, color: '#5b9ee6', ribbon: '#ffd966' },
+      { id: 'gift-4', x: 465, y: 1110, value: 25, color: '#d96b96', ribbon: '#ffe27a' },
+      { id: 'gift-5', x: 960, y: 690, value: 25, color: '#e05353', ribbon: '#9fe4ff' },
+      { id: 'gift-6', x: 2690, y: 1320, value: 25, color: '#4db886', ribbon: '#ffd966' },
+    ],
+
+    // 13 trukdis – Pikti pingvinai (Užšalusio ežero zonoje puola veikėją, kol šis neatiduoda 50 taškų dovanos)
+    ANGRY_PENGUINS_SETTINGS: {
+      giftCost: 50, // Kiek taškų kainuoja nuraminti pingvinus dovana
+      interactRadius: 235, // Atstumas, kuriame pasirodo mygtukas / leidžiama atiduoti dovaną su E
+      aggroRadius: 265, // Atstumas, kuriame pikti pingvinai pradeda vytis veikėją
+      penguinRadius: 15,
+      patrolSpeed: 1.35,
+      chaseSpeed: 122,
+      maxLeash: 230,
+    },
+    ANGRY_PENGUINS: [
+      { id: 'penguin-1', zoneId: 'frozen_lake', x: 1855, y: 1680, patrolRx: 46, patrolRy: 30, phase: 0.0 },
+      { id: 'penguin-2', zoneId: 'frozen_lake', x: 2150, y: 1645, patrolRx: 52, patrolRy: 32, phase: 1.5 },
+      { id: 'penguin-3', zoneId: 'frozen_lake', x: 2430, y: 1665, patrolRx: 48, patrolRy: 34, phase: 3.1 },
+      { id: 'penguin-4', zoneId: 'frozen_lake', x: 2745, y: 1745, patrolRx: 46, patrolRy: 32, phase: 4.6 },
+      { id: 'penguin-bridge', zoneId: 'ice_bridge', x: 1890, y: 780, patrolRx: 68, patrolRy: 22, phase: 0.9 },
+    ],
+
     // 5 šiaurės zonos pagal GAME_SPEC.md (praplėsta erdvė 3300×2200)
     ZONES: [
       {
