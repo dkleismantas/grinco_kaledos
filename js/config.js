@@ -504,6 +504,21 @@
       { id: 'penguin-bridge', zoneId: 'ice_bridge', x: 1890, y: 780, patrolRx: 68, patrolRy: 22, phase: 0.9 },
     ],
 
+    // 14 trukdis – Grinčo juokas (prie olos ir oloje iš dangaus krenta didelės „CHA“ raidės-kliūtys)
+    GRINCH_LAUGH_SETTINGS: {
+      activeBounds: { x: 1850, y: 80, w: 1390, h: 1180 }, // Olos prieigos (tilto galas, pietinė perėja) ir visa Grinčo ola
+      initialWaveDelay: 1.5, // Pirmoji juoko banga įžengus į olos prieigas (s)
+      waveIntervalMin: 5.4,
+      waveIntervalMax: 7.4,
+      staggerDelay: 0.36, // Tarpas tarp 3 „CHA“ raidžių vienoje bangoje (s)
+      fallDuration: 0.88, // Raidės kritimo iš viršaus trukmė (s)
+      stayDuration: 4.6, // Kiek sekundžių nukritusi „CHA“ raidė blokuoja kelią (s)
+      fadeDuration: 0.7, // Išsisklaidymo trukmė pabaigoje (s)
+      blockWidth: 74,
+      blockHeight: 34,
+      safeCheckpointRadius: 85,
+    },
+
     // 5 šiaurės zonos pagal GAME_SPEC.md (praplėsta erdvė 3300×2200)
     ZONES: [
       {

@@ -5,11 +5,11 @@
  * (gruodžio 2–22 d.) nekeičiant pagrindinio judėjimo ar žaidimo ciklo kodo.
  *
  * MVP būsena:
- * - Įgyvendinti 1–13 Grinčo trukdžiai: „Klampios pusnys“, „Varvekliai“, „Anglių lietus“,
+ * - Įgyvendinti 1–14 Grinčo trukdžiai: „Klampios pusnys“, „Varvekliai“, „Anglių lietus“,
  *   „Apversti ženklai“, „Užrakinti vartai ir 3 rakto dalys“, „Žali pėdsakai ant ledo“,
  *   „Sumaišytos šukės“, „Pūga ir sniego kauburiai“, „Žalias rūkas“, „Šviesos bijantys
- *   šikšnosparniai“, „Ledo kerai“, „Sargas su mįsle“ ir „Pikti pingvinai“
- *   (registruojami per `registerSabotages`). 14–21 trukdžiai dar neįgyvendinti.
+ *   šikšnosparniai“, „Ledo kerai“, „Sargas su mįsle“, „Pikti pingvinai“ ir „Grinčo juokas“
+ *   (registruojami per `registerSabotages`). 15–21 trukdžiai dar neįgyvendinti.
  * - `computeSpeedMultiplier(context)` grąžina 1.0, kol veikėjas nestovi pusnyje.
  * - Neprivalomi `getStatusLabel`, `getOverheadBadge`, `transformInput`, `getExtraObstacles` ir
  *   `renderScreenOverlay` leidžia trukdžiams keisti valdymą, kliūtis, HUD ir ekrano efektus.
@@ -4566,6 +4566,442 @@
   }
 
   /**
+   * 14 trukdis (gr. 15 d.) – Grinčo juokas.
+   * Priartėjus prie Grinčo olos ir jos viduje Grinčas bangomis garsiai juokiasi:
+   * iš dangaus krenta didelės žalios „CHA“ („CHA CHA CHA“) raidės, kurios pataikiusios
+   * atima 1 snaigę ir kelias sekundes blokuoja kelią kaip peršokamos (Space) arba apeinamos kliūtys.
+   */
+  function createGrinchLaughSabotage() {
+    let letters = [];
+    let pendingDrops = [];
+    let dustParticles = [];
+    let waveTimer = 1.5;
+    let wasInArea = false;
+    let statusTimer = 0;
+
+    function randomBetween(min, max) {
+      return min + Math.random() * (max - min);
+    }
+
+    function isInActiveArea(player, settings) {
+      const b = settings.activeBounds || { x: 1850, y: 80, w: 1390, h: 1180 };
+      return (
+        player.x >= b.x &&
+        player.x <= b.x + b.w &&
+        player.y >= b.y &&
+        player.y <= b.y + b.h
+      );
+    }
+
+    function isSpotBlocked(x, y, bw, bh, config, safeCpR) {
+      const halfW = bw / 2;
+      const halfH = bh / 2;
+
+      // Saugome kontrolinius taškus
+      for (const cp of config.CHECKPOINTS || []) {
+        if (Math.hypot(x - cp.x, y - cp.y) < safeCpR) {
+          return true;
+        }
+      }
+
+      // Neleidžiame kristi tiesiai į sienas, kolonas ar uolas
+      for (const obs of config.OBSTACLES || []) {
+        if (obs.shape === 'rect') {
+          if (
+            x + halfW > obs.x - 6 &&
+            x - halfW < obs.x + obs.w + 6 &&
+            y + halfH > obs.y - 6 &&
+            y - halfH < obs.y + obs.h + 6
+          ) {
+            return true;
+          }
+        } else if (obs.shape === 'circle') {
+          const cx = Math.max(x - halfW, Math.min(obs.x, x + halfW));
+          const cy = Math.max(y - halfH, Math.min(obs.y, y + halfH));
+          if (Math.hypot(obs.x - cx, obs.y - cy) < obs.r + 6) {
+            return true;
+          }
+        }
+      }
+
+      // Vengiame dviejų „CHA“ raidžių kritimo viena ant kitos
+      for (const l of letters) {
+        if (Math.hypot(x - l.x, y - l.y) < 76) {
+          return true;
+        }
+      }
+
+      return false;
+    }
+
+    function pickLandingSpot(indexInWave, player, config, settings) {
+      const b = settings.activeBounds || { x: 1850, y: 80, w: 1390, h: 1180 };
+      const bw = settings.blockWidth || 74;
+      const bh = settings.blockHeight || 34;
+      const safeCpR = settings.safeCheckpointRadius || 85;
+
+      const minDist = indexInWave === 0 ? 38 : 85;
+      const maxDist = indexInWave === 0 ? 115 : 225;
+
+      for (let attempt = 0; attempt < 24; attempt++) {
+        const angle = Math.random() * Math.PI * 2;
+        const dist = randomBetween(minDist, maxDist);
+        const tx = Math.max(b.x + 50, Math.min(b.x + b.w - 50, player.x + Math.cos(angle) * dist));
+        const ty = Math.max(b.y + 45, Math.min(b.y + b.h - 45, player.y + Math.sin(angle) * dist));
+        if (!isSpotBlocked(tx, ty, bw, bh, config, safeCpR)) {
+          return { x: tx, y: ty };
+        }
+      }
+      return null;
+    }
+
+    function spawnDust(x, y) {
+      for (let i = 0; i < 12; i++) {
+        const ang = (Math.PI * 2 * i) / 12 + (Math.random() - 0.5) * 0.3;
+        const spd = 34 + Math.random() * 68;
+        dustParticles.push({
+          x,
+          y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd * 0.65,
+          r: 2.5 + Math.random() * 3,
+          life: 0.4 + Math.random() * 0.3,
+          maxLife: 0.7,
+        });
+      }
+    }
+
+    return {
+      id: 'grinch-14-grinch-laugh',
+      day: 15,
+      name: 'Grinčo juokas',
+      shortDescription:
+        'Prie olos ir jos viduje Grinčo juokas numeta iš dangaus dideles „CHA“ raides-kliūtis.',
+      enabled: true,
+
+      init(context) {
+        const settings = context.config.GRINCH_LAUGH_SETTINGS || {};
+        letters = [];
+        pendingDrops = [];
+        dustParticles = [];
+        waveTimer = settings.initialWaveDelay || 1.5;
+        wasInArea = false;
+        statusTimer = 0;
+      },
+
+      reset(context) {
+        const settings = context.config.GRINCH_LAUGH_SETTINGS || {};
+        letters = [];
+        pendingDrops = [];
+        dustParticles = [];
+        waveTimer = settings.initialWaveDelay || 1.5;
+        wasInArea = false;
+        statusTimer = 0;
+        if (context && context.game && context.game.audio && typeof context.game.audio.stopGrinchLaugh === 'function') {
+          context.game.audio.stopGrinchLaugh();
+        }
+      },
+
+      onDisable(context) {
+        letters = [];
+        pendingDrops = [];
+        dustParticles = [];
+        wasInArea = false;
+        statusTimer = 0;
+        if (context && context.game && context.game.audio && typeof context.game.audio.stopGrinchLaugh === 'function') {
+          context.game.audio.stopGrinchLaugh();
+        }
+      },
+
+      getExtraObstacles() {
+        const list = [];
+        for (const l of letters) {
+          if (l.state !== 'landed') continue;
+          list.push({
+            shape: 'rect',
+            jumpable: true,
+            x: l.x - l.w / 2,
+            y: l.y - l.h / 2,
+            w: l.w,
+            h: l.h,
+          });
+        }
+        return list;
+      },
+
+      getStatusLabel() {
+        if (statusTimer > 0) {
+          return 'Grinčo juokas (CHA CHA CHA)';
+        }
+        return null;
+      },
+
+      update(dt, context) {
+        const settings = context.config.GRINCH_LAUGH_SETTINGS || {
+          activeBounds: { x: 1850, y: 80, w: 1390, h: 1180 },
+          initialWaveDelay: 1.5,
+          waveIntervalMin: 5.4,
+          waveIntervalMax: 7.4,
+          staggerDelay: 0.36,
+          fallDuration: 0.88,
+          stayDuration: 4.6,
+          fadeDuration: 0.7,
+          blockWidth: 74,
+          blockHeight: 34,
+        };
+        const player = context.player;
+
+        if (statusTimer > 0) {
+          statusTimer = Math.max(0, statusTimer - dt);
+        }
+
+        // Dulkių dalelių atnaujinimas
+        for (let i = dustParticles.length - 1; i >= 0; i--) {
+          const p = dustParticles[i];
+          p.life -= dt;
+          if (p.life <= 0) {
+            dustParticles.splice(i, 1);
+            continue;
+          }
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.vx *= 0.92;
+          p.vy *= 0.92;
+        }
+
+        const inArea = isInActiveArea(player, settings);
+        if (inArea && !wasInArea) {
+          waveTimer = Math.min(waveTimer, settings.initialWaveDelay || 1.5);
+        }
+        wasInArea = inArea;
+
+        // Naujos „CHA CHA CHA“ juoko bangos paleidimas, kai veikėjas prie olos ar oloje
+        if (inArea) {
+          waveTimer -= dt;
+          if (waveTimer <= 0) {
+            waveTimer = randomBetween(settings.waveIntervalMin || 5.4, settings.waveIntervalMax || 7.4);
+            statusTimer = 3.2;
+
+            const stagger = settings.staggerDelay || 0.36;
+            for (let k = 0; k < 3; k++) {
+              pendingDrops.push({
+                delay: k * stagger,
+                indexInWave: k,
+              });
+            }
+
+            if (context.game && context.game.audio && typeof context.game.audio.playGrinchLaugh === 'function') {
+              context.game.audio.playGrinchLaugh();
+            }
+            context.showToast(
+              '„CHA CHA CHA!“ Grinčo juokas aidi iš olos – saugokis krentančių raidžių!',
+              'warning'
+            );
+          }
+        }
+
+        // Išskaidytas 3 raidžių paleidimas („CHA“ – „CHA“ – „CHA“)
+        for (let i = pendingDrops.length - 1; i >= 0; i--) {
+          const drop = pendingDrops[i];
+          drop.delay -= dt;
+          if (drop.delay <= 0) {
+            pendingDrops.splice(i, 1);
+            const spot = pickLandingSpot(drop.indexInWave, player, context.config, settings);
+            if (spot) {
+              letters.push({
+                x: spot.x,
+                y: spot.y,
+                w: settings.blockWidth || 74,
+                h: settings.blockHeight || 34,
+                state: 'falling',
+                timer: 0,
+                fallDuration: settings.fallDuration || 0.88,
+                stayDuration: settings.stayDuration || 4.6,
+                fadeDuration: settings.fadeDuration || 0.7,
+                tilt: (Math.random() - 0.5) * 0.16,
+              });
+            }
+          }
+        }
+
+        // Krentančių ir nukritusių „CHA“ raidžių būsenos
+        for (let i = letters.length - 1; i >= 0; i--) {
+          const l = letters[i];
+          if (!l) continue;
+          l.timer += dt;
+
+          if (l.state === 'falling') {
+            if (l.timer >= l.fallDuration) {
+              l.state = 'landed';
+              l.timer = 0;
+              spawnDust(l.x, l.y);
+
+              // Jei raidė nukrenta tiesiai ant stovinčio (nešokančio) veikėjo – atima 1 snaigę
+              const airborne = player.isJumping && (player.jumpHeight || 0) > 0.25;
+              if (!airborne) {
+                const cx = Math.max(l.x - l.w / 2, Math.min(player.x, l.x + l.w / 2));
+                const cy = Math.max(l.y - l.h / 2, Math.min(player.y, l.y + l.h / 2));
+                if (Math.hypot(player.x - cx, player.y - cy) < player.radius + 4) {
+                  context.damagePlayer(1, 'Grinčo juokas (CHA)');
+                  if (letters.length === 0) return;
+                }
+              }
+            }
+          } else if (l.state === 'landed') {
+            if (l.timer >= l.stayDuration) {
+              l.state = 'fading';
+              l.timer = 0;
+            }
+          } else if (l.state === 'fading') {
+            if (l.timer >= l.fadeDuration) {
+              letters.splice(i, 1);
+            }
+          }
+        }
+      },
+
+      renderUnderPlayer(ctx) {
+        // 1. Įspėjamieji šešėliai ant žemės prieš „CHA“ raidės nusileidimą
+        for (const l of letters) {
+          if (l.state !== 'falling') continue;
+          const progress = Math.min(1, l.timer / l.fallDuration);
+          const halfW = l.w / 2;
+          const halfH = l.h / 2;
+
+          ctx.save();
+          ctx.translate(l.x, l.y);
+
+          // Didėjantis žalias šešėlis
+          const shadowScale = 0.45 + progress * 0.58;
+          ctx.fillStyle = `rgba(22, 68, 36, ${0.18 + progress * 0.34})`;
+          ctx.beginPath();
+          ctx.ellipse(0, 4, halfW * shadowScale, halfH * shadowScale, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Aiškus nusileidimo kontūras
+          ctx.strokeStyle = `rgba(128, 244, 146, ${0.35 + progress * 0.6})`;
+          ctx.lineWidth = 2;
+          ctx.setLineDash([6, 4]);
+          ctx.strokeRect(-halfW, -halfH, l.w, l.h);
+          ctx.setLineDash([]);
+
+          ctx.restore();
+        }
+
+        // 2. Nukritusios ir nykstančios „CHA“ kliūtys piešiamos PO veikėju, kad šokant su Space elfas būtų viršuje
+        for (const l of letters) {
+          if (l.state === 'falling') continue;
+          let alpha = 1;
+          let scale = 1;
+
+          if (l.state === 'fading') {
+            const p = Math.min(1, l.timer / l.fadeDuration);
+            alpha = Math.max(0, 1 - p);
+            scale = 1 - p * 0.12;
+          }
+
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.translate(l.x, l.y);
+          ctx.rotate(l.tilt);
+          ctx.scale(scale, scale);
+
+          const hw = l.w / 2;
+          const hh = l.h / 2;
+
+          // Tamsus žemės šešėlis nukritusiai raidei
+          ctx.fillStyle = 'rgba(5, 16, 10, 0.48)';
+          ctx.beginPath();
+          ctx.ellipse(3, hh - 1, hw + 3, 9, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Stambus žalias „CHA“ blokas (kliūtis)
+          const grad = ctx.createLinearGradient(0, -hh, 0, hh);
+          grad.addColorStop(0, '#a6ff9e');
+          grad.addColorStop(0.55, '#59d46e');
+          grad.addColorStop(1, '#267d3c');
+
+          ctx.fillStyle = 'rgba(18, 46, 26, 0.9)';
+          ctx.strokeStyle = '#7ff292';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.roundRect(-hw, -hh, l.w, l.h, 8);
+          ctx.fill();
+          ctx.stroke();
+
+          // Ryškios 3D stiliaus raidės „CHA“
+          ctx.font = '900 22px system-ui, -apple-system, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = '#0d2b16';
+          ctx.strokeText('CHA', 0, 1.5);
+          ctx.fillStyle = grad;
+          ctx.fillText('CHA', 0, 1.5);
+
+          ctx.restore();
+        }
+
+        // 3. Žalios dulkės po raidės smūgio
+        for (const p of dustParticles) {
+          const alpha = Math.max(0, p.life / p.maxLife);
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = '#92f5a2';
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      },
+
+      renderOverPlayer(ctx) {
+        // Virš veikėjo piešiamos tik dar iš dangaus krentančios „CHA“ raidės
+        for (const l of letters) {
+          if (l.state !== 'falling') continue;
+          const p = Math.min(1, l.timer / l.fallDuration);
+          const dropZ = (1 - p * p) * 235;
+          const scale = 1.28 - p * 0.28;
+          const alpha = Math.min(1, 0.4 + p * 0.65);
+
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.translate(l.x, l.y - dropZ);
+          ctx.rotate(l.tilt * 1.4);
+          ctx.scale(scale, scale);
+
+          const hw = l.w / 2;
+          const hh = l.h / 2;
+
+          const grad = ctx.createLinearGradient(0, -hh, 0, hh);
+          grad.addColorStop(0, '#a6ff9e');
+          grad.addColorStop(0.55, '#59d46e');
+          grad.addColorStop(1, '#267d3c');
+
+          ctx.fillStyle = 'rgba(18, 46, 26, 0.9)';
+          ctx.strokeStyle = '#7ff292';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.roundRect(-hw, -hh, l.w, l.h, 8);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.font = '900 22px system-ui, -apple-system, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = '#0d2b16';
+          ctx.strokeText('CHA', 0, 1.5);
+          ctx.fillStyle = grad;
+          ctx.fillText('CHA', 0, 1.5);
+
+          ctx.restore();
+        }
+      },
+    };
+  }
+
+  /**
    * Užregistruoja visus šiuo metu įgyvendintus Grinčo trukdžius.
    * Kiekvienas naujas trukdis pridedamas čia vienu `manager.register(...)` skambučiu.
    */
@@ -4583,6 +5019,7 @@
     manager.register(createFrostPinesSabotage());
     manager.register(createRiddleGuardianSabotage());
     manager.register(createAngryPenguinsSabotage());
+    manager.register(createGrinchLaughSabotage());
   }
 
   StolenStar.SabotageManager = SabotageManager;

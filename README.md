@@ -86,9 +86,9 @@ Repozitorijos šakniniame aplanke paleisk vieną iš komandų pagal savo operaci
 - **3 snaigių gyvybės ir *checkpoint* laiko atsukimas:** praradus 1 snaigę aktyvuojama `1.2 s` nemirtingumo apsauga su mirktelėjimu; praradus visas 3 snaiges veikėjas grąžinamas į paskutinį aktyvuotą žiburį (*checkpoint*), atstatomos 3 snaigės, o laikmatis atsukamas į laiką, buvusį pasiekus tą *checkpoint*.
 - **`ESC` pauzė ir padidintas žemėlapis:** paspaudus `ESC` visiškai sustabdomas laikmatis, judėjimas, šuolis ir visi aktyvūs trukdžiai; atidaromas pauzės langas su padidintu apžvalginiu žemėlapiu (`420 × 280`) bei slenkama surastos istorijos skiltimi. Jei tuo metu atidaryta istorijos kortelė ar mįslė, `ESC` pirmiausia uždaro tą langą.
 - **Šukės ir istorijos rikiavimas:** `js/config.js` paruošta pilna **12 šukių** struktūra, o žemėlapyje testavimui aktyvuotos **4 šukės**. Paėmus tikrąją šukę pristabdomas laikmatis ir atidaroma iliustruota kortelė su *typewriter* efektu. Tiek dešiniojoje skiltyje *📜 50 metų paslaptis*, tiek pauzės lange surastos tikrosios šukės visada išrikiuojamos pagal numerį didėjančia tvarka (`#1`, `#2`, `#3`...).
-- **Testavimo įrankiai:** kiekvieną įgyvendintą Grinčo trukdį (1–13) galima atskirai įjungti arba išjungti (`ON` / `OFF`) dešiniajame sabotažų sąraše; apačioje taip pat palikti greiti MVP testavimo mygtukai (`-1 ❄ žala`, `Laikas → 00:05`).
+- **Testavimo įrankiai:** kiekvieną įgyvendintą Grinčo trukdį (1–14) galima atskirai įjungti arba išjungti (`ON` / `OFF`) dešiniajame sabotažų sąraše; apačioje taip pat palikti greiti MVP testavimo mygtukai (`-1 ❄ žala`, `Laikas → 00:05`).
 
-### Grinčo trukdžių būsena (13 / 21)
+### Grinčo trukdžių būsena (14 / 21)
 Modulis `js/sabotage.js` paruoštas kasdieniam trukdžių registravimui po vieną *commit*'ą:
 - [x] **1 trukdis (gr. 2 d.)** – Klampios pusnys: 5 pusnių zonos ant atvirų kelių ir perėjimų, veikėjas jose juda 50% greičiu (HUD apačioje rodo „Greitis: 50% • ❄ Klampi pusnis“)
 - [x] **2 trukdis (gr. 3 d.)** – Varvekliai: 5 pavojingos zonos prie tarpeklio, skardžio ir olos angų / skliautų; prieš kritimą 1.0 s rodomas įspėjamasis šešėlis / taikinys, pataikymas atima 1 snaigę su 1.2 s apsauga
@@ -103,4 +103,5 @@ Modulis `js/sabotage.js` paruoštas kasdieniam trukdžių registravimui po vien�
 - [x] **11 trukdis (gr. 12 d.)** – Ledo kerai: Užburtame eglių miške praeinant pro eglę ji 0.65 s sustingsta į ledą ir paleidžia 3 aštrias ledo adatas (-1 snaigė, galima apeiti arba peršokti su `Space`; 5.2 s *cooldown*)
 - [x] **12 trukdis (gr. 13 d.)** – Sargas su mįsle: sniego senis užtveria perėjimą į Griūvantį ledo tiltą ir užduoda kalėdinę mįslę (6 klausimų bazė, pasirinkimas pele arba `1`–`4`, atsitraukimas su `ESC`); teisingai atsakius pasitraukia, suklydus grąžina į žaidimo pradžią
 - [x] **13 trukdis (gr. 14 d.)** – Pikti pingvinai: Užšalusio ežero zonoje (4) ir ant Griūvančio ledo tilto (1) pikti pingvinai vejasi ir puola veikėją (-1 snaigė), kol šis neatiduoda 50 taškų dovanos (klavišu `E` arba mygtuku); išėjus iš zonos dovanos anuliuojasi ir sugrįžus pingvinai vėl prašo dovanų
-- [ ] **14–21 trukdžiai (gr. 15–22 d.)** – Planuojami vėlesniuose etapuose
+- [x] **14 trukdis (gr. 15 d.)** – Grinčo juokas: priartėjus prie Grinčo olos ir jos viduje bangomis aidi Grinčo juokas, o iš dangaus krenta didelės „CHA“ („CHA CHA CHA“) raidės – nukritusios atima 1 snaigę (jei pataiko) ir kelias sekundes blokuoja kelią kaip peršokamos (`Space`) arba apeinamos kliūtys
+- [ ] **15–21 trukdžiai (gr. 16–22 d.)** – Planuojami vėlesniuose etapuose

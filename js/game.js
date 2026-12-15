@@ -655,6 +655,7 @@
       this.hideAllModals();
       this.state = GAME_STATE.PLAYING;
       this.audio.setBlizzardIntensity(0);
+      this.audio.stopAllFileSfx();
       this.audio.startMusic();
       this.audio.setMusicDucked(false);
       this.updateHud();
@@ -682,6 +683,7 @@
       this.player.vx = 0;
       this.player.vy = 0;
       this.audio.setBlizzardIntensity(0);
+      this.audio.stopAllFileSfx();
       this.audio.setMusicDucked(true);
 
       if (this.ui.pauseZonePill && this.currentZone) {
@@ -1136,7 +1138,7 @@
         const nextChar = this.typewriter.fullText[this.typewriter.visibleChars - 1];
         this.ui.storyText.textContent = this.typewriter.fullText.slice(0, this.typewriter.visibleChars);
 
-        if (nextChar && nextChar !== ' ' && this.typewriter.visibleChars % 2 === 1) {
+        if (nextChar && !/\s/.test(nextChar) && this.typewriter.visibleChars % 3 === 1) {
           this.audio.playTypeTick();
         }
 
@@ -1158,6 +1160,9 @@
       if (this.typewriter.timerId) {
         clearInterval(this.typewriter.timerId);
         this.typewriter.timerId = null;
+      }
+      if (this.audio && typeof this.audio.stopTypeSound === 'function') {
+        this.audio.stopTypeSound();
       }
     }
 
@@ -1185,8 +1190,10 @@
 
     triggerVictory() {
       this.state = GAME_STATE.VICTORY;
+      this.setActionPrompt(null);
       this.keys.clear();
       this.audio.setBlizzardIntensity(0);
+      this.audio.stopAllFileSfx();
       this.audio.setMusicDucked(true);
       this.audio.playVictory();
 
@@ -1215,9 +1222,11 @@
 
     triggerDefeat() {
       this.state = GAME_STATE.DEFEAT;
+      this.setActionPrompt(null);
       this.remainingTime = 0;
       this.keys.clear();
       this.audio.setBlizzardIntensity(0);
+      this.audio.stopAllFileSfx();
       this.audio.setMusicDucked(true);
       this.audio.playDefeat();
 

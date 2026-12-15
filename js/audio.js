@@ -66,6 +66,36 @@
       this.musicStepIndex = 0;
       this.musicDucked = false;
       this.musicStarted = false;
+
+      // Tikri .mp3 garso failai (teksto rašymas ir Grinčo juokas – pilnu garsu)
+      this.typingStartSec = 2.0;
+      this.typingAudio = this.createAudioClip('assets/sounds/typing.mp3', 1.0);
+      if (this.typingAudio) {
+        this.typingAudio.addEventListener('ended', () => {
+          if (!this.sfxEnabled || !this.typewriterSoundEnabled) return;
+          try {
+            this.typingAudio.currentTime = this.typingStartSec;
+            const p = this.typingAudio.play();
+            if (p && typeof p.catch === 'function') p.catch(() => {});
+          } catch (_) {}
+        });
+      }
+      this.laughAudio = this.createAudioClip('assets/sounds/laugh.mp3', 0.45);
+      this.lastTypingPlayMs = 0;
+      this.lastLaughPlayMs = 0;
+    }
+
+    createAudioClip(src, volume) {
+      if (typeof global.Audio !== 'function') return null;
+      try {
+        const audio = new global.Audio(src);
+        audio.preload = 'auto';
+        audio.volume = volume;
+        audio.addEventListener('error', () => {});
+        return audio;
+      } catch (_) {
+        return null;
+      }
     }
 
     ensureContext(forceCreate = false) {
@@ -120,7 +150,8 @@
     toggleSfx() {
       this.sfxEnabled = !this.sfxEnabled;
       if (!this.sfxEnabled) {
-        this.setBlizzardIntensity(0);
+        this.silenceWindImmediately();
+        this.stopAllFileSfx();
       }
       return this.sfxEnabled;
     }
@@ -137,7 +168,33 @@
 
     toggleTypewriterSound() {
       this.typewriterSoundEnabled = !this.typewriterSoundEnabled;
+      if (!this.typewriterSoundEnabled) {
+        this.stopTypeSound();
+      }
       return this.typewriterSoundEnabled;
+    }
+
+    stopAudioClip(audio, resetSec = 0) {
+      if (!audio) return;
+      try {
+        audio.pause();
+        if (audio.readyState > 0) {
+          audio.currentTime = resetSec;
+        }
+      } catch (_) {}
+    }
+
+    stopTypeSound() {
+      this.stopAudioClip(this.typingAudio, this.typingStartSec);
+    }
+
+    stopGrinchLaugh() {
+      this.stopAudioClip(this.laughAudio, 0);
+    }
+
+    stopAllFileSfx() {
+      this.stopTypeSound();
+      this.stopGrinchLaugh();
     }
 
     playTone(freq, duration, type = 'sine', volume = 0.08, delay = 0) {
@@ -164,52 +221,41 @@
     }
 
     /**
-     * Natūralus mechaninės rašomosios mašinėlės / plunksnos spustelėjimas
-     * (be aukšto cypsėjimo ar morzės abėcėlės tonų).
+     * Teksto rašymo garsas iš tikro garso failo `assets/sounds/typing.mp3`
+     * (pradedamas nuo 2.0 s, groja pilnu garsu kol spausdinama ir iškart sustoja baigus).
      */
     playTypeTick() {
-      if (!this.sfxEnabled || !this.typewriterSoundEnabled) return;
-      const ctx = this.ensureContext();
-      if (!ctx) return;
+      if (!this.sfxEnabled || !this.typewriterSoundEnabled || !this.typingAudio) return;
 
-      const now = ctx.currentTime;
+      try {
+        this.typingAudio.volume = 1.0;
+        const hasDuration = Number.isFinite(this.typingAudio.duration);
+        const isLongTrack = !hasDuration || this.typingAudio.duration > 2.5;
 
-      // 1. Trumpas filtruoto triukšmo spragtelėjimas (popierius + klavišo mechanika)
-      const noise = ctx.createBufferSource();
-      noise.buffer = this.getClickNoiseBuffer(ctx);
+        if (isLongTrack) {
+          if (!this.typingAudio.paused) return;
+          if (this.typingAudio.readyState > 0 && this.typingAudio.currentTime < this.typingStartSec) {
+            this.typingAudio.currentTime = this.typingStartSec;
+          }
+          const playPromise = this.typingAudio.play();
+          if (playPromise && typeof playPromise.catch === 'function') {
+            playPromise.catch(() => {});
+          }
+          return;
+        }
 
-      const bandpass = ctx.createBiquadFilter();
-      bandpass.type = 'bandpass';
-      bandpass.frequency.setValueAtTime(1650 + Math.random() * 750, now);
-      bandpass.Q.setValueAtTime(1.5, now);
+        const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        if (nowMs - this.lastTypingPlayMs < 75) return;
+        this.lastTypingPlayMs = nowMs;
 
-      const noiseGain = ctx.createGain();
-      const peak = 0.065 + Math.random() * 0.025;
-      noiseGain.gain.setValueAtTime(0.0001, now);
-      noiseGain.gain.linearRampToValueAtTime(peak, now + 0.002);
-      noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.018);
-
-      noise.connect(bandpass);
-      bandpass.connect(noiseGain);
-      noiseGain.connect(ctx.destination);
-      noise.start(now);
-      noise.stop(now + 0.024);
-
-      // 2. Labai tylus žemas medinis / mechaninis klavišo korpuso stuktelėjimas
-      const thump = ctx.createOscillator();
-      const thumpGain = ctx.createGain();
-      thump.type = 'sine';
-      thump.frequency.setValueAtTime(145 + Math.random() * 35, now);
-      thump.frequency.exponentialRampToValueAtTime(68, now + 0.014);
-
-      thumpGain.gain.setValueAtTime(0.0001, now);
-      thumpGain.gain.linearRampToValueAtTime(0.024, now + 0.002);
-      thumpGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.016);
-
-      thump.connect(thumpGain);
-      thumpGain.connect(ctx.destination);
-      thump.start(now);
-      thump.stop(now + 0.02);
+        if (this.typingAudio.readyState > 0) {
+          this.typingAudio.currentTime = 0;
+        }
+        const playPromise = this.typingAudio.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch(() => {});
+        }
+      } catch (_) {}
     }
 
     /* ========================================================================
@@ -269,6 +315,14 @@
       return this.windNodes;
     }
 
+    silenceWindImmediately() {
+      this.windTargetIntensity = 0;
+      if (!this.windNodes || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      this.windNodes.master.gain.cancelScheduledValues(now);
+      this.windNodes.master.gain.setValueAtTime(0, now);
+    }
+
     /**
      * Sklandžiai reguliuoja pūgos vėjo garsumą pagal intensyvumą (0..1).
      */
@@ -276,13 +330,25 @@
       const clamped = this.sfxEnabled ? Math.max(0, Math.min(1, intensity || 0)) : 0;
       this.windTargetIntensity = clamped;
 
-      if (clamped <= 0.01 && !this.windNodes) return;
+      if (!this.sfxEnabled) {
+        this.silenceWindImmediately();
+        return;
+      }
+
+      if (clamped <= 0.01) {
+        if (!this.windNodes || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        this.windNodes.master.gain.cancelScheduledValues(now);
+        this.windNodes.master.gain.setTargetAtTime(0, now, 0.22);
+        return;
+      }
+
       const ctx = this.ensureContext();
       if (!ctx) return;
 
       const nodes = this.ensureWindNodes(ctx);
       const now = ctx.currentTime;
-      const targetGain = clamped > 0.01 ? clamped * 0.16 : 0.0001;
+      const targetGain = clamped * 0.16;
       nodes.master.gain.setTargetAtTime(targetGain, now, 0.28);
       nodes.lowFilter.frequency.setTargetAtTime(240 + clamped * 280, now, 0.35);
     }
@@ -594,6 +660,29 @@
     playCollect() {
       this.playTone(659.25, 0.12, 'triangle', 0.075, 0); // E5
       this.playTone(987.77, 0.22, 'sine', 0.08, 0.07); // B5
+    }
+
+    /**
+     * „Grinčo juoko“ garsas iš tikro garso failo `assets/sounds/laugh.mp3`
+     * su subalansuotu garsumu (0.55) ir 3.5 s cooldown, kad nesidubliuotų.
+     */
+    playGrinchLaugh() {
+      if (!this.sfxEnabled || !this.laughAudio) return;
+      if (!this.laughAudio.paused && !this.laughAudio.ended) return;
+      const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if (nowMs - this.lastLaughPlayMs < 3500) return;
+      this.lastLaughPlayMs = nowMs;
+
+      try {
+        this.laughAudio.volume = 0.45;
+        if (this.laughAudio.readyState > 0) {
+          this.laughAudio.currentTime = 0;
+        }
+        const playPromise = this.laughAudio.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch(() => {});
+        }
+      } catch (_) {}
     }
 
     playCheckpoint() {
