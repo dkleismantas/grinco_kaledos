@@ -5,11 +5,11 @@
  * (gruodžio 2–22 d.) nekeičiant pagrindinio judėjimo ar žaidimo ciklo kodo.
  *
  * MVP būsena:
- * - Įgyvendinti 1–14 Grinčo trukdžiai: „Klampios pusnys“, „Varvekliai“, „Anglių lietus“,
+ * - Įgyvendinti 1–15 Grinčo trukdžiai: „Klampios pusnys“, „Varvekliai“, „Anglių lietus“,
  *   „Apversti ženklai“, „Užrakinti vartai ir 3 rakto dalys“, „Žali pėdsakai ant ledo“,
  *   „Sumaišytos šukės“, „Pūga ir sniego kauburiai“, „Žalias rūkas“, „Šviesos bijantys
- *   šikšnosparniai“, „Ledo kerai“, „Sargas su mįsle“, „Pikti pingvinai“ ir „Grinčo juokas“
- *   (registruojami per `registerSabotages`). 15–21 trukdžiai dar neįgyvendinti.
+ *   šikšnosparniai“, „Ledo kerai“, „Sargas su mįsle“, „Pikti pingvinai“, „Grinčo juokas“
+ *   ir „Užburtos eglutės“ (registruojami per `registerSabotages`). 16–21 trukdžiai dar neįgyvendinti.
  * - `computeSpeedMultiplier(context)` grąžina 1.0, kol veikėjas nestovi pusnyje.
  * - Neprivalomi `getStatusLabel`, `getOverheadBadge`, `transformInput`, `getExtraObstacles` ir
  *   `renderScreenOverlay` leidžia trukdžiams keisti valdymą, kliūtis, HUD ir ekrano efektus.
@@ -3623,6 +3623,7 @@
     let burstParticles = [];
     let questionQueue = [];
     let lastQuestionId = null;
+    let rewardClaimed = false;
 
     function refillQuestionQueue(questions) {
       const indices = questions.map((_, i) => i);
@@ -3679,17 +3680,25 @@
       return dist <= (cfg.triggerRadius || 56);
     }
 
+    function isPlayerFarEnoughToRearm(player, cfg) {
+      const dist = Math.hypot(player.x - cfg.x, player.y - cfg.y);
+      const rearmDist = cfg.rearmDistance || 760;
+      // Atsinaujina perėjus tiltą (x >= 2200), palikus mišką į pietus (y >= 1320) arba nutolus >= rearmDist
+      return player.x >= 2200 || player.y >= 1320 || dist >= rearmDist;
+    }
+
     return {
       id: 'grinch-12-riddle-guardian',
       day: 13,
       name: 'Sargas su mįsle',
       shortDescription:
-        'Sniego senis užtveria perėjimą į ledo tiltą ir užduoda Kalėdų mįslę; suklydus grąžina į pradžią.',
+        'Sniego senis užtveria perėjimą į ledo tiltą ir užduoda 12 Kalėdų mįslių; nutolus vėl užtveria kelią.',
       enabled: true,
 
       init(context) {
         const cfg = context.config.RIDDLE_GUARDIAN;
         solved = false;
+        rewardClaimed = false;
         slideProgress = 0;
         triggerCooldown = 0;
         statusTimer = 0;
@@ -3710,6 +3719,7 @@
         burstParticles = [];
         if (reason === 'restart') {
           solved = false;
+          rewardClaimed = false;
           slideProgress = 0;
           statusTimer = 0;
           statusText = '';
@@ -3776,9 +3786,20 @@
           p.vy *= 0.94;
         }
 
-        if (solved || triggerCooldown > 0) return;
-
         const player = context.player;
+
+        // Jei žaidėjas nutolo pakankamai toli (perėjo tiltą arba paliko mišką), sargas vėl stoja į vietą
+        if (solved) {
+          if (isPlayerFarEnoughToRearm(player, cfg)) {
+            solved = false;
+            slideProgress = 0;
+            triggerCooldown = 0;
+          }
+          return;
+        }
+
+        if (triggerCooldown > 0) return;
+
         if (!isPlayerNearBarrier(player, cfg)) return;
 
         const q = pickNextQuestion(cfg.questions);
@@ -3786,10 +3807,15 @@
 
         const opened = context.openRiddleModal(q, (selectedIndex) => {
           if (selectedIndex === -1) {
-            // Žaidėjas uždarė mįslės langą su ESC – trumpa pauzė ir atsitraukimas nuo užtvaros
+            // Žaidėjas uždarė mįslės langą su ESC – trumpa pauzė ir atsitraukimas nuo užtvaros į tą pusę, iš kurios atėjo
             triggerCooldown = 1.2;
             if (cfg.barrier && player.x > cfg.barrier.x - 36 && player.x < cfg.barrier.x + cfg.barrier.w + 36) {
-              player.x = Math.max(40, cfg.barrier.x - 42);
+              const barrierMidX = cfg.barrier.x + cfg.barrier.w / 2;
+              if (player.x >= barrierMidX) {
+                player.x = cfg.barrier.x + cfg.barrier.w + 42;
+              } else {
+                player.x = Math.max(40, cfg.barrier.x - 42);
+              }
             }
             return;
           }
@@ -3799,15 +3825,21 @@
             statusText = 'Sargas pasitraukė';
             statusTimer = 3.5;
             const pts = (context.config.SCORE_REWARDS && context.config.SCORE_REWARDS.riddle) || 40;
-            if (typeof context.addScore === 'function') {
-              context.addScore(pts);
+            const giveBonus = !rewardClaimed;
+            if (giveBonus) {
+              rewardClaimed = true;
+              if (typeof context.addScore === 'function') {
+                context.addScore(pts);
+              }
             }
             spawnFrostBurst(cfg.x, cfg.y, '#ffe082');
             if (context.game && context.game.audio) {
               context.game.audio.playCollect();
             }
             context.showToast(
-              `„Teisingai!“ (+${pts} tšk.) Sniego senis pasitraukė ir atvėrė kelią per ledo tiltą.`,
+              giveBonus
+                ? `„Teisingai!“ (+${pts} tšk.) Sniego senis pasitraukė ir atvėrė kelią per ledo tiltą.`
+                : '„Teisingai!“ Sniego senis vėl pasitraukė ir atvėrė kelią per ledo tiltą.',
               'gold'
             );
           } else {
@@ -5002,6 +5034,663 @@
   }
 
   /**
+   * 15 trukdis (gr. 16 d.) – Užburtos eglutės.
+   * Miško proskynoje (prieš kelią link ledo tilto) 4 dekoruotos eglutės su spalvotomis
+   * lemputėmis užrakina praėjimą: jos sumirksi tam tikra tvarka (2 -> 3 -> 4), o veikėjas
+   * turi paliesti jas ta pačia seka. Suklydus seka prasideda iš naujo.
+   */
+  function createEnchantedTreesSabotage() {
+    let solved = false;
+    let rewardClaimed = false;
+    let phase = 'idle'; // 'idle' | 'showing' | 'input' | 'round_pause' | 'fail_pause'
+    let round = 1; // 1..totalRounds
+    let activeCombo = []; // Dabartinė 4 eglučių kombinacija (iš 12 galimų)
+    let comboQueue = [];
+    let lastComboIdx = -1;
+    let sequence = [];
+    let showIndex = 0;
+    let showStepOn = true;
+    let phaseTimer = 0;
+    let inputIndex = 0;
+    let activeBlinkIndex = -1;
+    let treeFlashes = [0, 0, 0, 0];
+    let treeFailFlashes = [0, 0, 0, 0];
+    let lastTouchedIdx = -1;
+    let touchCooldown = 0;
+    let sparkles = [];
+    let statusTimer = 0;
+
+    function refillComboQueue(combos) {
+      const indices = combos.map((_, i) => i);
+      for (let i = indices.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [indices[i], indices[j]] = [indices[j], indices[i]];
+      }
+      if (indices.length > 1 && indices[0] === lastComboIdx) {
+        const first = indices.shift();
+        indices.push(first);
+      }
+      comboQueue = indices;
+    }
+
+    function pickNextCombination(cfg, treeCount) {
+      const combos = Array.isArray(cfg.combinations) && cfg.combinations.length > 0 ? cfg.combinations : null;
+      if (combos) {
+        if (comboQueue.length === 0) {
+          refillComboQueue(combos);
+        }
+        const nextIdx = comboQueue.shift();
+        lastComboIdx = nextIdx;
+        return combos[nextIdx].slice();
+      }
+      // Atsarginis generatorius, jei combinations nenurodyta
+      const fallback = [];
+      for (let i = 0; i < 4; i++) {
+        let idx = Math.floor(Math.random() * treeCount);
+        if (fallback.length && idx === fallback[fallback.length - 1]) {
+          idx = (idx + 1) % treeCount;
+        }
+        fallback.push(idx);
+      }
+      return fallback;
+    }
+
+    function isPlayerFarEnoughToRearm(player, cfg, center) {
+      const dist = Math.hypot(player.x - center.x, player.y - center.y);
+      const rearmDist = cfg.rearmDistance || 860;
+      // Atsinaujina perėjus tiltą (x >= 2160), palikus mišką į pietus (y >= 1320) arba nutolus >= rearmDist
+      return player.x >= 2160 || player.y >= 1320 || dist >= rearmDist;
+    }
+
+    function spawnTreeSparkles(x, y, color, count = 12) {
+      for (let i = 0; i < count; i++) {
+        const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.25;
+        const spd = 34 + Math.random() * 75;
+        sparkles.push({
+          x,
+          y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 10,
+          r: 2.2 + Math.random() * 2.5,
+          life: 0.45 + Math.random() * 0.4,
+          maxLife: 0.85,
+          color,
+        });
+      }
+    }
+
+    function playTreeChime(tree, context) {
+      if (context.game && context.game.audio && typeof context.game.audio.playTone === 'function') {
+        context.game.audio.playTone(tree.noteFreq || 660, 0.28, 'triangle', 0.075, 0);
+      }
+    }
+
+    function startShowingSequence(cfg, context) {
+      phase = 'showing';
+      showIndex = 0;
+      showStepOn = true;
+      phaseTimer = cfg.blinkOnDuration || 0.62;
+      inputIndex = 0;
+      lastTouchedIdx = -1;
+      touchCooldown = 0.25;
+      activeBlinkIndex = sequence.length > 0 ? sequence[0] : -1;
+
+      if (activeBlinkIndex >= 0 && cfg.trees && cfg.trees[activeBlinkIndex]) {
+        const tr = cfg.trees[activeBlinkIndex];
+        treeFlashes[activeBlinkIndex] = cfg.blinkOnDuration || 0.62;
+        playTreeChime(tr, context);
+      }
+    }
+
+    function drawStar(ctx, cx, cy, outerR, innerR) {
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const r = i % 2 === 0 ? outerR : innerR;
+        const a = (Math.PI / 5) * i - Math.PI / 2;
+        const x = cx + Math.cos(a) * r;
+        const y = cy + Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+    }
+
+    return {
+      id: 'grinch-15-enchanted-trees',
+      day: 16,
+      name: 'Užburtos eglutės',
+      shortDescription:
+        '4 dekoruotos eglutės užrakina miško kelią – 12 skirtingų 3 raundų sekų (2 → 3 → 4); nutolus vėl užsirakina.',
+      enabled: true,
+
+      init() {
+        solved = false;
+        rewardClaimed = false;
+        phase = 'idle';
+        round = 1;
+        activeCombo = [];
+        comboQueue = [];
+        lastComboIdx = -1;
+        sequence = [];
+        showIndex = 0;
+        showStepOn = true;
+        phaseTimer = 0;
+        inputIndex = 0;
+        activeBlinkIndex = -1;
+        treeFlashes = [0, 0, 0, 0];
+        treeFailFlashes = [0, 0, 0, 0];
+        lastTouchedIdx = -1;
+        touchCooldown = 0;
+        sparkles = [];
+        statusTimer = 0;
+      },
+
+      reset(context, reason) {
+        phase = 'idle';
+        showIndex = 0;
+        showStepOn = true;
+        phaseTimer = 0;
+        inputIndex = 0;
+        activeBlinkIndex = -1;
+        treeFlashes = [0, 0, 0, 0];
+        treeFailFlashes = [0, 0, 0, 0];
+        lastTouchedIdx = -1;
+        touchCooldown = 0;
+        sparkles = [];
+        if (reason === 'restart') {
+          solved = false;
+          rewardClaimed = false;
+          round = 1;
+          activeCombo = [];
+          comboQueue = [];
+          lastComboIdx = -1;
+          sequence = [];
+          statusTimer = 0;
+        }
+      },
+
+      onDisable() {
+        phase = 'idle';
+        activeBlinkIndex = -1;
+        treeFlashes = [0, 0, 0, 0];
+        treeFailFlashes = [0, 0, 0, 0];
+        lastTouchedIdx = -1;
+        touchCooldown = 0;
+        sparkles = [];
+        statusTimer = 0;
+      },
+
+      getExtraObstacles(context) {
+        const cfg = context.config.ENCHANTED_TREES;
+        if (!cfg) return [];
+        const list = [];
+        if (!solved && cfg.barrier) {
+          list.push(cfg.barrier);
+        }
+        const trunkR = cfg.trunkRadius || 18;
+        for (const tr of cfg.trees || []) {
+          list.push({
+            shape: 'circle',
+            kind: 'enchanted_tree_trunk',
+            x: tr.x,
+            y: tr.y,
+            r: trunkR,
+          });
+        }
+        return list;
+      },
+
+      getStatusLabel() {
+        if (solved) {
+          return statusTimer > 0 ? 'Kelias per mišką atsirakino!' : null;
+        }
+        if (phase === 'showing') {
+          return `Stebėk eglučių seką (${round}/3)`;
+        }
+        if (phase === 'input') {
+          return `Paliesk eglutes: ${inputIndex}/${sequence.length} (${round}/3)`;
+        }
+        if (phase === 'round_pause') {
+          return `Seka pailgėjo! Ruošiamasi ${round}/3...`;
+        }
+        if (phase === 'fail_pause') {
+          return 'Seka nepavyko – kartojama iš naujo';
+        }
+        return null;
+      },
+
+      update(dt, context) {
+        const cfg = context.config.ENCHANTED_TREES;
+        if (!cfg || !cfg.trees || !cfg.trees.length) return;
+        const player = context.player;
+        const trees = cfg.trees;
+        const totalRounds = cfg.totalRounds || 3;
+        const startLen = cfg.startLength || 2;
+        const touchR = cfg.touchRadius || 48;
+
+        if (statusTimer > 0) statusTimer = Math.max(0, statusTimer - dt);
+        if (touchCooldown > 0) touchCooldown = Math.max(0, touchCooldown - dt);
+
+        for (let i = 0; i < treeFlashes.length; i++) {
+          if (treeFlashes[i] > 0) treeFlashes[i] = Math.max(0, treeFlashes[i] - dt);
+          if (treeFailFlashes[i] > 0) treeFailFlashes[i] = Math.max(0, treeFailFlashes[i] - dt);
+        }
+
+        // Dalelių atnaujinimas
+        for (let i = sparkles.length - 1; i >= 0; i--) {
+          const sp = sparkles[i];
+          sp.life -= dt;
+          if (sp.life <= 0) {
+            sparkles.splice(i, 1);
+            continue;
+          }
+          sp.x += sp.vx * dt;
+          sp.y += sp.vy * dt;
+          sp.vx *= 0.93;
+          sp.vy *= 0.93;
+        }
+
+        const center = cfg.clearingCenter || { x: 1142, y: 780 };
+        const distCenter = Math.hypot(player.x - center.x, player.y - center.y);
+
+        // Jei žaidėjas nutolo pakankamai toli (perėjo tiltą arba paliko mišką), užtvara vėl užsirakina
+        if (solved) {
+          if (isPlayerFarEnoughToRearm(player, cfg, center)) {
+            solved = false;
+            phase = 'idle';
+            round = 1;
+            activeCombo = [];
+            sequence = [];
+            activeBlinkIndex = -1;
+            inputIndex = 0;
+            lastTouchedIdx = -1;
+          }
+          return;
+        }
+
+        // Jei žaidėjas toli pasitraukė įvedimo metu – grįžus parodysime dabartinę seką iš naujo
+        if (phase === 'input' && distCenter > (cfg.leaveResetRadius || 275)) {
+          phase = 'idle';
+          inputIndex = 0;
+          lastTouchedIdx = -1;
+          return;
+        }
+
+        if (phase === 'idle') {
+          const onClearingSide = !cfg.barrier || player.x <= cfg.barrier.x + 4;
+          if (onClearingSide && distCenter <= (cfg.activateRadius || 195)) {
+            if (sequence.length === 0) {
+              round = 1;
+              activeCombo = pickNextCombination(cfg, trees.length);
+              sequence = activeCombo.slice(0, startLen);
+            }
+            context.showToast(
+              `Užburtos eglutės užrakino miško kelią! Stebėk lempučių seką (${round}/${totalRounds} raundas – ${sequence.length} eglutės).`,
+              'gold'
+            );
+            startShowingSequence(cfg, context);
+          }
+          return;
+        }
+
+        if (phase === 'showing') {
+          phaseTimer -= dt;
+          if (phaseTimer <= 0) {
+            if (showStepOn) {
+              // Baigėsi lemputės švietimas – trumpa pauzė prieš kitą eglutę
+              showStepOn = false;
+              activeBlinkIndex = -1;
+              phaseTimer = cfg.blinkGapDuration || 0.28;
+            } else {
+              showIndex += 1;
+              if (showIndex >= sequence.length) {
+                phase = 'input';
+                activeBlinkIndex = -1;
+                inputIndex = 0;
+                lastTouchedIdx = -1;
+                touchCooldown = 0.25;
+                context.showToast(
+                  `Dabar paliesk eglutes ta pačia tvarka! (${sequence.length} eglutės)`,
+                  'default'
+                );
+              } else {
+                showStepOn = true;
+                activeBlinkIndex = sequence[showIndex];
+                phaseTimer = cfg.blinkOnDuration || 0.62;
+                const tr = trees[activeBlinkIndex];
+                if (tr) {
+                  treeFlashes[activeBlinkIndex] = phaseTimer;
+                  playTreeChime(tr, context);
+                }
+              }
+            }
+          }
+          return;
+        }
+
+        if (phase === 'round_pause') {
+          phaseTimer -= dt;
+          if (phaseTimer <= 0) {
+            startShowingSequence(cfg, context);
+          }
+          return;
+        }
+
+        if (phase === 'fail_pause') {
+          phaseTimer -= dt;
+          if (phaseTimer <= 0) {
+            round = 1;
+            activeCombo = pickNextCombination(cfg, trees.length);
+            sequence = activeCombo.slice(0, startLen);
+            startShowingSequence(cfg, context);
+          }
+          return;
+        }
+
+        if (phase === 'input') {
+          // Atlaisviname paskutinę paliestą eglutę, kai veikėjas atsitraukia toliau
+          if (lastTouchedIdx >= 0 && trees[lastTouchedIdx]) {
+            const dLast = Math.hypot(player.x - trees[lastTouchedIdx].x, player.y - trees[lastTouchedIdx].y);
+            if (dLast > touchR + 14) {
+              lastTouchedIdx = -1;
+            }
+          }
+
+          if (touchCooldown > 0) return;
+
+          // Randame artimiausią paliestą eglutę
+          let touchedIdx = -1;
+          let bestDist = Infinity;
+          for (let i = 0; i < trees.length; i++) {
+            const d = Math.hypot(player.x - trees[i].x, player.y - trees[i].y);
+            if (d <= touchR && d < bestDist) {
+              bestDist = d;
+              touchedIdx = i;
+            }
+          }
+
+          if (touchedIdx === -1 || touchedIdx === lastTouchedIdx) return;
+
+          lastTouchedIdx = touchedIdx;
+          touchCooldown = 0.42;
+          const touchedTree = trees[touchedIdx];
+          const expectedIdx = sequence[inputIndex];
+
+          if (touchedIdx === expectedIdx) {
+            // Teisinga eglutė!
+            treeFlashes[touchedIdx] = 0.48;
+            playTreeChime(touchedTree, context);
+            spawnTreeSparkles(touchedTree.x, touchedTree.y - 8, touchedTree.color, 10);
+            inputIndex += 1;
+
+            if (inputIndex >= sequence.length) {
+              if (round < totalRounds) {
+                round += 1;
+                const nextLen = startLen + (round - 1);
+                sequence = activeCombo.slice(0, nextLen);
+                phase = 'round_pause';
+                phaseTimer = cfg.roundPauseDuration || 0.9;
+                if (context.game && context.game.audio && typeof context.game.audio.playCollect === 'function') {
+                  context.game.audio.playCollect();
+                }
+                context.showToast(
+                  `Puiku! Seka pailgėjo (+1 eglutė). Stebėk ${round}/${totalRounds} raundą (${sequence.length} eglutės)!`,
+                  'gold'
+                );
+              } else {
+                // Visi raundai įveikti – atrakinamas kelias per mišką!
+                solved = true;
+                phase = 'idle';
+                statusTimer = 4.2;
+                const pts = (context.config.SCORE_REWARDS && context.config.SCORE_REWARDS.enchantedTrees) || 45;
+                const giveBonus = !rewardClaimed;
+                if (giveBonus) {
+                  rewardClaimed = true;
+                  if (typeof context.addScore === 'function') {
+                    context.addScore(pts);
+                  }
+                }
+                if (cfg.barrier) {
+                  for (let y = cfg.barrier.y + 40; y < cfg.barrier.y + cfg.barrier.h; y += 75) {
+                    spawnTreeSparkles(cfg.barrier.x + cfg.barrier.w / 2, y, '#ffe082', 8);
+                  }
+                }
+                for (const tr of trees) {
+                  spawnTreeSparkles(tr.x, tr.y - 10, tr.color, 12);
+                }
+                if (context.game && context.game.audio && typeof context.game.audio.playCheckpoint === 'function') {
+                  context.game.audio.playCheckpoint();
+                }
+                context.showToast(
+                  giveBonus
+                    ? `Užburtos eglutės nuramintos (+${pts} tšk.)! Kelias per mišką atsirakino!`
+                    : 'Užburtos eglutės vėl nuramintos! Kelias per mišką atsirakino!',
+                  'gold'
+                );
+              }
+            }
+          } else {
+            // Neteisinga eglutė – viskas prasideda iš naujo nuo 1 raundo (su nauja kombinacija)!
+            treeFailFlashes[touchedIdx] = 0.7;
+            phase = 'fail_pause';
+            phaseTimer = cfg.failPauseDuration || 1.15;
+            inputIndex = 0;
+            if (context.game && context.game.audio && typeof context.game.audio.playDamage === 'function') {
+              context.game.audio.playDamage();
+            }
+            context.showToast(
+              `Neteisinga tvarka! Užburtų eglučių seka prasideda iš naujo (1/${totalRounds} raundas).`,
+              'warning'
+            );
+          }
+        }
+      },
+
+      renderUnderPlayer(ctx, context) {
+        const cfg = context.config.ENCHANTED_TREES;
+        if (!cfg) return;
+        const t = context.game ? context.game.elapsedVisualTime : 0;
+
+        // 1. Subtilūs spalvoti runų žiedai po 4 dekoruotomis eglutėmis (aiškiai atskiria nuo 11 trukdžio eglių)
+        const trees = cfg.trees || [];
+        for (let i = 0; i < trees.length; i++) {
+          const tr = trees[i];
+          const flash = treeFlashes[i] || 0;
+          const failFlash = treeFailFlashes[i] || 0;
+          const isLit = flash > 0 || activeBlinkIndex === i;
+
+          ctx.save();
+          ctx.translate(tr.x, tr.y);
+
+          const baseAlpha = solved ? 0.35 + 0.12 * Math.sin(t * 2.5 + i) : isLit ? 0.92 : 0.38;
+          ctx.strokeStyle = failFlash > 0 ? '#ff4d57' : tr.color;
+          ctx.globalAlpha = baseAlpha;
+          ctx.lineWidth = isLit ? 3.2 : 1.8;
+          ctx.beginPath();
+          ctx.arc(0, 4, isLit ? 38 : 33, 0, Math.PI * 2);
+          ctx.stroke();
+
+          if (isLit) {
+            const halo = ctx.createRadialGradient(0, 0, 6, 0, 0, 56);
+            halo.addColorStop(0, tr.glow);
+            halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            ctx.globalAlpha = 0.85;
+            ctx.fillStyle = halo;
+            ctx.beginPath();
+            ctx.arc(0, 0, 56, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          ctx.restore();
+        }
+      },
+
+      renderOverPlayer(ctx, context) {
+        const cfg = context.config.ENCHANTED_TREES;
+        if (!cfg) return;
+        const t = context.game ? context.game.elapsedVisualTime : 0;
+        const b = cfg.barrier;
+
+        // 1. Užrakinta stebuklinga miško girliandų užtvara (kol neišspręsta)
+        if (!solved && b) {
+          const cx = b.x + b.w / 2;
+          ctx.save();
+
+          // Švytintis žalias-auksinis barjeras
+          const barGrad = ctx.createLinearGradient(b.x, b.y, b.x + b.w, b.y);
+          barGrad.addColorStop(0, 'rgba(62, 206, 134, 0.08)');
+          barGrad.addColorStop(0.5, 'rgba(116, 240, 174, 0.34)');
+          barGrad.addColorStop(1, 'rgba(62, 206, 134, 0.08)');
+          ctx.fillStyle = barGrad;
+          ctx.fillRect(b.x, b.y, b.w, b.h);
+
+          // Vingiuojanti šventinė spyglių ir lempučių girlianda
+          ctx.strokeStyle = '#3ea870';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(cx, b.y + 8);
+          ctx.lineTo(cx, b.y + b.h - 8);
+          ctx.stroke();
+
+          // Spalvotos lemputės išilgai užtvaros
+          const bulbColors = ['#ff5c6c', '#ffd659', '#62d6ff', '#c98aff'];
+          let bulbIdx = 0;
+          for (let by = b.y + 22; by < b.y + b.h - 14; by += 26) {
+            const pulse = 0.55 + 0.45 * Math.sin(t * 4.5 + bulbIdx * 0.9);
+            const col = bulbColors[bulbIdx % bulbColors.length];
+            ctx.fillStyle = col;
+            ctx.globalAlpha = pulse;
+            ctx.beginPath();
+            ctx.arc(cx + Math.sin(bulbIdx * 1.4) * 5, by, 3.6, 0, Math.PI * 2);
+            ctx.fill();
+            bulbIdx += 1;
+          }
+          ctx.globalAlpha = 1;
+
+          // 3 raundų progreso žiburiukai ties kelio viduriu (y = 780)
+          const totalRounds = cfg.totalRounds || 3;
+          const completedRounds = Math.max(0, round - 1);
+          for (let r = 0; r < totalRounds; r++) {
+            const py = 755 + r * 25;
+            const lit = r < completedRounds;
+            ctx.fillStyle = lit ? '#ffe082' : '#16283a';
+            ctx.strokeStyle = lit ? '#fff5c4' : '#7fd4f5';
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.arc(cx, py, 6.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+
+          ctx.restore();
+        }
+
+        // 2. 4 dekoruotos Kalėdų eglutės su žvaigždutėmis ir spalvotomis lemputėmis
+        const trees = cfg.trees || [];
+        for (let i = 0; i < trees.length; i++) {
+          const tr = trees[i];
+          const flash = treeFlashes[i] || 0;
+          const failFlash = treeFailFlashes[i] || 0;
+          const isLit = flash > 0 || activeBlinkIndex === i;
+
+          ctx.save();
+          ctx.translate(tr.x, tr.y);
+
+          // Šešėlis po eglute
+          ctx.fillStyle = 'rgba(4, 12, 22, 0.48)';
+          ctx.beginPath();
+          ctx.ellipse(2, 12, 26, 12, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Kamienas
+          ctx.fillStyle = '#5c3c28';
+          ctx.fillRect(-4.5, 4, 9, 10);
+
+          // 3 šventinės eglutės šakų pakopos
+          const leafFill = failFlash > 0 ? '#5e232c' : isLit ? '#266b4c' : '#174434';
+          const leafStroke = failFlash > 0 ? '#ff6b73' : isLit ? tr.color : 'rgba(130, 214, 174, 0.45)';
+          const tiers = [
+            { y: 4, w: 26, h: 18 },
+            { y: -8, w: 21, h: 17 },
+            { y: -19, w: 15, h: 16 },
+          ];
+          for (const tier of tiers) {
+            ctx.fillStyle = leafFill;
+            ctx.strokeStyle = leafStroke;
+            ctx.lineWidth = isLit ? 2 : 1.2;
+            ctx.beginPath();
+            ctx.moveTo(0, tier.y - tier.h);
+            ctx.lineTo(tier.w, tier.y);
+            ctx.lineTo(-tier.w, tier.y);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          }
+
+          // Dekoratyvinės spalvotos lemputės / žaisliukai ant šakų
+          const ornaments = [
+            [-11, -1],
+            [10, -2],
+            [0, -7],
+            [-8, -13],
+            [8, -14],
+            [0, -21],
+          ];
+          for (let j = 0; j < ornaments.length; j++) {
+            const [ox, oy] = ornaments[j];
+            const twinkle = solved
+              ? 0.75 + 0.25 * Math.sin(t * 4 + i + j)
+              : isLit
+                ? 1
+                : 0.48 + 0.16 * Math.sin(t * 2.5 + j);
+
+            if (isLit) {
+              ctx.fillStyle = tr.glow;
+              ctx.beginPath();
+              ctx.arc(ox, oy, 6.2, 0, Math.PI * 2);
+              ctx.fill();
+            }
+
+            ctx.globalAlpha = twinkle;
+            ctx.fillStyle = failFlash > 0 ? '#ff4d57' : isLit ? '#ffffff' : tr.color;
+            ctx.beginPath();
+            ctx.arc(ox, oy, isLit ? 3.5 : 2.8, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+
+          // Švytinti žvaigždutė eglutės viršūnėje
+          const starScale = isLit ? 1.28 : 1.0;
+          ctx.save();
+          ctx.translate(0, -37);
+          ctx.scale(starScale, starScale);
+          drawStar(ctx, 0, 0, 7.5, 3.4);
+          ctx.fillStyle = failFlash > 0 ? '#ff5c6c' : isLit ? '#ffffff' : tr.color;
+          ctx.fill();
+          ctx.strokeStyle = '#fff5c4';
+          ctx.lineWidth = 1.1;
+          ctx.stroke();
+          ctx.restore();
+
+          ctx.restore();
+        }
+
+        // 3. Šventinės kibirkštėlės palietus teisingą eglutę ar atrakinus kelią
+        for (const sp of sparkles) {
+          const alpha = Math.max(0, sp.life / sp.maxLife);
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = sp.color;
+          ctx.beginPath();
+          ctx.arc(sp.x, sp.y, sp.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      },
+    };
+  }
+
+  /**
    * Užregistruoja visus šiuo metu įgyvendintus Grinčo trukdžius.
    * Kiekvienas naujas trukdis pridedamas čia vienu `manager.register(...)` skambučiu.
    */
@@ -5020,6 +5709,7 @@
     manager.register(createRiddleGuardianSabotage());
     manager.register(createAngryPenguinsSabotage());
     manager.register(createGrinchLaughSabotage());
+    manager.register(createEnchantedTreesSabotage());
   }
 
   StolenStar.SabotageManager = SabotageManager;

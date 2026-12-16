@@ -137,7 +137,7 @@
       { id: 'sign-workshop-crossroads', x: 665, y: 1660, label: 'Kelias nuo dirbtuvių' },
       { id: 'sign-lakeshore-road', x: 1270, y: 1650, label: 'Kelias prieš ežero pakrantę' },
       { id: 'sign-forest-bend', x: 665, y: 920, label: 'Eglių miško kelio posūkis' },
-      { id: 'sign-bridge-entry', x: 1255, y: 780, label: 'Kelias prieš ledo tiltą' },
+      { id: 'sign-bridge-entry', x: 1290, y: 780, label: 'Kelias prieš ledo tiltą' },
     ],
 
     // 5 trukdis – Užrakinti vartai ir 3 rakto dalys (Grinčo olos įėjimai atsidaro surinkus 3/3)
@@ -419,6 +419,7 @@
       asideX: 1362,
       asideY: 698,
       triggerRadius: 58,
+      rearmDistance: 760, // Nutolus pakankamai toli (pvz., perėjus tiltą ar palikus mišką), sniego senis vėl užtveria kelią
       wrongCooldown: 2.2, // Apsauginis tarpas po grąžinimo į pradžią (s)
       flashDuration: 0.75,
       barrier: {
@@ -466,14 +467,51 @@
           options: ['Kūčiukai', 'Meduoliai', 'Spurgos', 'Vafliai'],
           correctIndex: 0,
         },
+        {
+          id: 'q7',
+          question: 'Kokiu simboliu tradiciškai puošiama Kalėdų eglutės viršūnė?',
+          options: ['Žvaigžde', 'Moliūgu', 'Inkaru', 'Saulėgrąža'],
+          correctIndex: 0,
+        },
+        {
+          id: 'q8',
+          question: 'Kuris žiemos mėnuo užbaigia metus ir atneša Šv. Kalėdas?',
+          options: ['Lapkritis', 'Gruodis', 'Sausis', 'Vasaris'],
+          correctIndex: 1,
+        },
+        {
+          id: 'q9',
+          question: 'Kuo Kalėdų Senelis keliauja per žiemos naktį dalindamas dovanas?',
+          options: ['Burlaiviu', 'Traukiniu', 'Elnių traukiamomis rogėmis', 'Karštu oro balionu'],
+          correctIndex: 2,
+        },
+        {
+          id: 'q10',
+          question: 'Kokie cinamonu ir imbieru kvepiantys sausainiai dažniausiai kepami per Kalėdas?',
+          options: ['Meduoliai', 'Blynai', 'Sūreliai', 'Koldūnai'],
+          correctIndex: 0,
+        },
+        {
+          id: 'q11',
+          question: 'Ką vaikai dažnai pakabina prie židinio, tikėdamiesi rasti smulkių Kalėdų dovanėlių?',
+          options: ['Skėtį', 'Kalėdinę kojinę', 'Kepurę', 'Šaliką'],
+          correctIndex: 1,
+        },
+        {
+          id: 'q12',
+          question: 'Kuri visame pasaulyje žinoma giesmė skamba ramų Kūčių ir Kalėdų vakarą?',
+          options: ['„Tyli naktis“', '„Du gaideliai“', '„Ant kalno mūrai“', '„Jurgeli meistreli“'],
+          correctIndex: 0,
+        },
       ],
     },
 
-    // Taškų sistema (kaupiami už šukes, raktus, mįslę, žiburius ir dovanėles žemėlapyje)
+    // Taškų sistema (kaupiami už šukes, raktus, mįslę, užburtas eglutes, žiburius ir dovanėles žemėlapyje)
     SCORE_REWARDS: {
       shard: 50,
       keyPiece: 30,
       riddle: 40,
+      enchantedTrees: 45,
       checkpoint: 20,
       giftPickup: 25,
     },
@@ -517,6 +555,83 @@
       blockWidth: 74,
       blockHeight: 34,
       safeCheckpointRadius: 85,
+    },
+
+    // 15 trukdis – Užburtos eglutės (4 dekoruotos eglutės su lemputėmis užrakina kelią per mišką; atminties seka 2 -> 3 -> 4)
+    ENCHANTED_TREES: {
+      clearingCenter: { x: 1142, y: 780 },
+      activateRadius: 195, // Priėjus prie proskynos eglutės pradeda mirksėti
+      leaveResetRadius: 275, // Tolėliau pasitraukus ir grįžus, dabartinė seka parodoma iš naujo
+      rearmDistance: 860, // Nutolus pakankamai toli (pvz., perėjus tiltą ar palikus mišką), užtvara vėl užsirakina
+      trunkRadius: 18, // Fizinis kamieno spindulys
+      touchRadius: 48, // Atstumas, kuriame paliečiama eglutė
+      startLength: 2, // Pradinė seka (2 eglutės)
+      totalRounds: 3, // 3 raundai: 2 -> 3 -> 4 eglutės
+      blinkOnDuration: 0.62,
+      blinkGapDuration: 0.28,
+      roundPauseDuration: 0.9,
+      failPauseDuration: 1.15,
+      // 12 skirtingų 4 eglučių kombinacijų (kiekviena turi unikalią pradžią; 1 raundas = pirmi 2, 2 raundas = pirmi 3, 3 raundas = visi 4)
+      combinations: [
+        [0, 1, 2, 3],
+        [3, 2, 1, 0],
+        [0, 2, 1, 3],
+        [1, 3, 0, 2],
+        [2, 0, 3, 1],
+        [1, 0, 3, 2],
+        [2, 3, 0, 1],
+        [3, 0, 2, 1],
+        [0, 3, 1, 2],
+        [1, 2, 0, 3],
+        [2, 1, 3, 0],
+        [3, 1, 2, 0],
+      ],
+      barrier: {
+        id: 'enchanted-forest-barrier',
+        shape: 'rect',
+        x: 1218,
+        y: 420,
+        w: 22,
+        h: 710,
+      },
+      trees: [
+        {
+          id: 'tree-red',
+          x: 1095,
+          y: 675,
+          name: 'Raudona',
+          color: '#ff5c6c',
+          glow: 'rgba(255, 92, 108, 0.72)',
+          noteFreq: 523.25, // C5
+        },
+        {
+          id: 'tree-gold',
+          x: 1185,
+          y: 675,
+          name: 'Auksinė',
+          color: '#ffd659',
+          glow: 'rgba(255, 214, 89, 0.72)',
+          noteFreq: 659.25, // E5
+        },
+        {
+          id: 'tree-blue',
+          x: 1095,
+          y: 885,
+          name: 'Mėlyna',
+          color: '#62d6ff',
+          glow: 'rgba(98, 214, 255, 0.72)',
+          noteFreq: 783.99, // G5
+        },
+        {
+          id: 'tree-violet',
+          x: 1185,
+          y: 885,
+          name: 'Violetinė',
+          color: '#c98aff',
+          glow: 'rgba(201, 138, 255, 0.72)',
+          noteFreq: 1046.5, // C6
+        },
+      ],
     },
 
     // 5 šiaurės zonos pagal GAME_SPEC.md (praplėsta erdvė 3300×2200)
