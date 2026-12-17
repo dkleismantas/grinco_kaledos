@@ -338,9 +338,10 @@
         [1545, 780], [1705, 780], [1865, 780], [2025, 780], [2185, 780],
         [2345, 765], [2505, 695], [2665, 605], [2805, 515], [2920, 445],
       ];
+      const scale = CONFIG.WORLD_SCALE || 1;
       return route.map(([x, y], index) => ({
-        x,
-        y,
+        x: Math.round(x * scale),
+        y: Math.round(y * scale),
         offset: index % 2 === 0 ? -5 : 5,
       }));
     }
@@ -659,7 +660,7 @@
       this.audio.startMusic();
       this.audio.setMusicDucked(false);
       this.updateHud();
-      this.showToast('Ekspedicija paleista iš naujo. Laikas atstatytas į 60:00.', 'gold');
+      this.showToast(`Ekspedicija paleista iš naujo. Laikas atstatytas į ${formatCountdown(CONFIG.TOTAL_TIME_SECONDS)}.`, 'gold');
     }
 
     hideAllModals() {
@@ -696,14 +697,17 @@
       this.renderPauseMap();
       this.renderPauseStoryList();
       this.ui.modalPause.classList.add('active');
+      this.updateHud();
     }
 
     closePauseMenu() {
       if (this.state !== GAME_STATE.PAUSED || !this.ui.modalPause) return;
       this.ui.modalPause.classList.remove('active');
       this.state = GAME_STATE.PLAYING;
+      this.lastFrameTimestamp = 0;
       this.keys.clear();
       this.audio.setMusicDucked(false);
+      this.updateHud();
       if (document.activeElement && typeof document.activeElement.blur === 'function') {
         document.activeElement.blur();
       }
@@ -1460,8 +1464,12 @@
 
     updateHud() {
       this.ui.timer.textContent = formatCountdown(this.remainingTime);
-      this.ui.timer.classList.toggle('is-urgent', this.remainingTime <= 300 && this.state === GAME_STATE.PLAYING);
-      this.ui.timer.classList.toggle('is-paused', this.state === GAME_STATE.STORY_CARD);
+      const urgentSec = CONFIG.TIMER_URGENT_SECONDS || 180;
+      this.ui.timer.classList.toggle('is-urgent', this.remainingTime <= urgentSec && this.state === GAME_STATE.PLAYING);
+      this.ui.timer.classList.toggle(
+        'is-paused',
+        this.state === GAME_STATE.STORY_CARD || this.state === GAME_STATE.PAUSED || this.state === GAME_STATE.RIDDLE
+      );
 
       const progressPct = clamp((1 - this.remainingTime / CONFIG.TOTAL_TIME_SECONDS) * 100, 0, 100);
       this.ui.nightProgressFill.style.width = `${progressPct.toFixed(2)}%`;
@@ -1509,7 +1517,7 @@
       const cp = this.activeCheckpoint;
       const cpTime = cp && typeof cp.savedRemainingTime === 'number'
         ? formatCountdown(cp.savedRemainingTime)
-        : '60:00';
+        : formatCountdown(CONFIG.TOTAL_TIME_SECONDS);
       this.ui.checkpointLabel.textContent = `Kontrolinis taškas: ${cp.name} (${cpTime})`;
       const statuses = [];
       const sctx = this.getSabotageContext();
@@ -1759,7 +1767,7 @@
           ctx.lineCap = 'round';
           ctx.lineJoin = 'round';
           ctx.strokeStyle = 'rgba(210, 230, 248, 0.14)';
-          ctx.lineWidth = 56;
+          ctx.lineWidth = 68;
           ctx.beginPath();
           feat.points.forEach(([px, py], i) => {
             if (i === 0) ctx.moveTo(px, py);
@@ -1768,7 +1776,7 @@
           ctx.stroke();
 
           ctx.strokeStyle = 'rgba(235, 245, 255, 0.16)';
-          ctx.lineWidth = 28;
+          ctx.lineWidth = 34;
           ctx.stroke();
           ctx.restore();
         } else if (feat.type === 'ice_sheet') {

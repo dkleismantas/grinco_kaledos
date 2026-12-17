@@ -148,7 +148,7 @@
           }
         }
       }
-      return multiplier;
+      return Math.max(0.28, multiplier);
     }
 
     /**
@@ -3682,9 +3682,11 @@
 
     function isPlayerFarEnoughToRearm(player, cfg) {
       const dist = Math.hypot(player.x - cfg.x, player.y - cfg.y);
-      const rearmDist = cfg.rearmDistance || 760;
-      // Atsinaujina perėjus tiltą (x >= 2200), palikus mišką į pietus (y >= 1320) arba nutolus >= rearmDist
-      return player.x >= 2200 || player.y >= 1320 || dist >= rearmDist;
+      const rearmDist = cfg.rearmDistance || 1140;
+      const eastX = cfg.rearmEastX || 3300;
+      const southY = cfg.rearmSouthY || 1980;
+      // Atsinaujina perėjus tiltą (x >= eastX), palikus mišką į pietus (y >= southY) arba nutolus >= rearmDist
+      return player.x >= eastX || player.y >= southY || dist >= rearmDist;
     }
 
     return {
@@ -4145,7 +4147,7 @@
    */
   function createAngryPenguinsSabotage() {
     let penguins = [];
-    let appeasedZones = {};
+    let appeasedPenguins = {};
     let promptShown = false;
     let statusTimer = 0;
     let statusText = '';
@@ -4153,6 +4155,8 @@
 
     function spawnPenguins(config) {
       const list = config.ANGRY_PENGUINS || [];
+      const defaultGuard =
+        (config.ANGRY_PENGUINS_SETTINGS && config.ANGRY_PENGUINS_SETTINGS.defaultGuardRadius) || 240;
       return list.map((p) => ({
         id: p.id,
         zoneId: p.zoneId || 'frozen_lake',
@@ -4160,8 +4164,9 @@
         homeY: p.y,
         x: p.x,
         y: p.y,
-        patrolRx: p.patrolRx || 46,
-        patrolRy: p.patrolRy || 30,
+        patrolRx: p.patrolRx || 34,
+        patrolRy: p.patrolRy || 22,
+        guardRadius: p.guardRadius || defaultGuard,
         phase: p.phase || 0,
         facingX: -1,
         waddle: p.phase || 0,
@@ -4169,8 +4174,8 @@
       }));
     }
 
-    function isZoneAppeased(zoneId) {
-      return Boolean(appeasedZones[zoneId]);
+    function isPenguinAppeased(penguinId) {
+      return Boolean(appeasedPenguins[penguinId]);
     }
 
     function getZoneMoveBounds(zoneId, config) {
@@ -4226,8 +4231,8 @@
       }
     }
 
-    function tryGiveGift(context, targetZoneId) {
-      if (!targetZoneId || isZoneAppeased(targetZoneId)) return;
+    function tryGiveGift(context, targetPenguinId) {
+      if (!targetPenguinId || isPenguinAppeased(targetPenguinId)) return;
       const settings = context.config.ANGRY_PENGUINS_SETTINGS || { giftCost: 50 };
       const cost = settings.giftCost || 50;
       const currentScore = typeof context.getScore === 'function' ? context.getScore() : 0;
@@ -4247,27 +4252,27 @@
       const spent = typeof context.spendScore === 'function' ? context.spendScore(cost) : false;
       if (!spent) return;
 
-      appeasedZones[targetZoneId] = true;
+      appeasedPenguins[targetPenguinId] = true;
       promptShown = false;
-      statusText = 'Pingvinai nurimo';
-      statusTimer = 4.0;
+      statusText = 'Pingvinas nurimo';
+      statusTimer = 3.5;
       if (typeof context.setActionPrompt === 'function') {
         context.setActionPrompt(null);
       }
 
-      for (const pen of penguins) {
-        if (pen.zoneId !== targetZoneId) continue;
-        pen.chasing = false;
-        spawnGiftSparkles(pen.x, pen.y);
+      const targetPen = penguins.find((p) => p.id === targetPenguinId);
+      if (targetPen) {
+        targetPen.chasing = false;
+        spawnGiftSparkles(targetPen.x, targetPen.y);
       }
 
       if (context.game && context.game.audio) {
         context.game.audio.playCheckpoint();
       }
       const zoneMsg =
-        targetZoneId === 'ice_bridge'
-          ? 'tilto pingvinas nurimo ir leidžia saugiai pereiti tiltą.'
-          : 'ežero pingvinai nurimo ir leidžia saugiai praeiti (išėjus iš zonos vėl prašys dovanos).';
+        targetPen && targetPen.zoneId === 'ice_bridge'
+          ? 'šis tilto pingvinas nurimo ir leidžia saugiai pereiti.'
+          : 'šis pingvinas nurimo ir leidžia praeiti (palikus ežerą vėl prašys dovanos).';
       context.showToast(`„Ačiū už dovaną!“ Atidavei ${cost} tšk. – ${zoneMsg}`, 'gold');
     }
 
@@ -4276,12 +4281,12 @@
       day: 14,
       name: 'Pikti pingvinai',
       shortDescription:
-        'Pamiršti pingvinai ant ežero ir tilto puola (-1 snaigė), kol neatiduodi 50 tšk. dovanos (E).',
+        'Kiekvienas pingvinas saugo savo spindulį ir prašo atskiros 50 tšk. dovanos (E) – galima ir pabėgti.',
       enabled: true,
 
       init(context) {
         penguins = spawnPenguins(context.config);
-        appeasedZones = {};
+        appeasedPenguins = {};
         promptShown = false;
         statusTimer = 0;
         statusText = '';
@@ -4299,7 +4304,7 @@
           context.setActionPrompt(null);
         }
         if (reason === 'restart') {
-          appeasedZones = {};
+          appeasedPenguins = {};
           statusTimer = 0;
           statusText = '';
         }
@@ -4320,7 +4325,7 @@
           return statusText;
         }
         if (promptShown) {
-          return '🐧 Pikti pingvinai (E – dovana)';
+          return '🐧 Piktas pingvinas (E – dovana)';
         }
         return null;
       },
@@ -4328,12 +4333,11 @@
       update(dt, context) {
         const settings = context.config.ANGRY_PENGUINS_SETTINGS || {
           giftCost: 50,
-          interactRadius: 235,
-          aggroRadius: 265,
+          interactRadius: 195,
+          defaultGuardRadius: 240,
           penguinRadius: 15,
-          patrolSpeed: 1.35,
-          chaseSpeed: 122,
-          maxLeash: 230,
+          patrolSpeed: 1.15,
+          chaseSpeed: 88,
         };
         const player = context.player;
         const t = context.game ? context.game.elapsedVisualTime : 0;
@@ -4356,62 +4360,65 @@
           sp.vy *= 0.94;
         }
 
-        // Išėjus iš zonos (su 35 px buferiu, kad nemirksėtų ant ribos), tos zonos dovanos anuliuojasi
-        for (const zId of Object.keys(appeasedZones)) {
-          if (appeasedZones[zId] && !isPlayerInZoneBounds(player, zId, context.config, 35)) {
-            appeasedZones[zId] = false;
+        // Išėjus iš pingvino zonos (su 40 px buferiu), jo dovana anuliuojasi
+        for (const pen of penguins) {
+          if (appeasedPenguins[pen.id] && !isPlayerInZoneBounds(player, pen.zoneId, context.config, 40)) {
+            appeasedPenguins[pen.id] = false;
           }
         }
 
         let nearestAngryDist = Infinity;
-        let nearestAngryZoneId = null;
+        let nearestAngryPenId = null;
 
         for (const pen of penguins) {
-          const zoneAppeased = isZoneAppeased(pen.zoneId);
+          const appeased = isPenguinAppeased(pen.id);
           const bounds = getZoneMoveBounds(pen.zoneId, context.config);
-          const playerInThisZone = isPlayerInZoneBounds(player, pen.zoneId, context.config, 25);
+          const guardR = pen.guardRadius || settings.defaultGuardRadius || 240;
 
           const patrolX = pen.homeX + Math.cos(t * settings.patrolSpeed + pen.phase) * pen.patrolRx;
           const patrolY = pen.homeY + Math.sin(t * settings.patrolSpeed * 1.15 + pen.phase) * pen.patrolRy;
 
+          const distPlayerHome = Math.hypot(player.x - pen.homeX, player.y - pen.homeY);
           const dxP = player.x - pen.x;
           const dyP = player.y - pen.y;
           const distP = Math.hypot(dxP, dyP) || 0.001;
 
-          if (!zoneAppeased && distP < nearestAngryDist) {
+          if (!appeased && distP < nearestAngryDist) {
             nearestAngryDist = distP;
-            nearestAngryZoneId = pen.zoneId;
+            nearestAngryPenId = pen.id;
           }
 
-          if (!zoneAppeased && playerInThisZone && distP < settings.aggroRadius) {
+          // Pingvinas vejasi TIK kol žaidėjas yra jo prižiūrimos zonos spindulyje (guardR)
+          if (!appeased && distPlayerHome <= guardR) {
             pen.chasing = true;
             pen.x += (dxP / distP) * settings.chaseSpeed * dt;
             pen.y += (dyP / distP) * settings.chaseSpeed * dt;
             if (Math.abs(dxP) > 1) pen.facingX = dxP >= 0 ? 1 : -1;
-            pen.waddle += dt * 11;
+            pen.waddle += dt * 9.5;
           } else {
             pen.chasing = false;
             const toX = patrolX - pen.x;
             const toY = patrolY - pen.y;
-            pen.x += toX * Math.min(1, dt * 2.6);
-            pen.y += toY * Math.min(1, dt * 2.6);
+            pen.x += toX * Math.min(1, dt * 2.8);
+            pen.y += toY * Math.min(1, dt * 2.8);
             if (Math.abs(toX) > 1) pen.facingX = toX >= 0 ? 1 : -1;
-            pen.waddle += dt * (zoneAppeased ? 4.5 : 6.2);
+            pen.waddle += dt * (appeased ? 4.5 : 6.0);
           }
 
-          // Neleidžiame pingvinams nutolti per toli nuo savo vietos ar išeiti iš ežero / tilto
+          // Pingvinas niekada neišeina už savo prižiūrimos zonos spindulio ribos
+          const maxOffset = Math.max(20, guardR - 10);
           const ldx = pen.x - pen.homeX;
           const ldy = pen.y - pen.homeY;
           const ldist = Math.hypot(ldx, ldy);
-          if (ldist > settings.maxLeash) {
-            pen.x = pen.homeX + (ldx / ldist) * settings.maxLeash;
-            pen.y = pen.homeY + (ldy / ldist) * settings.maxLeash;
+          if (ldist > maxOffset) {
+            pen.x = pen.homeX + (ldx / ldist) * maxOffset;
+            pen.y = pen.homeY + (ldy / ldist) * maxOffset;
           }
           pen.x = Math.max(bounds.minX, Math.min(bounds.maxX, pen.x));
           pen.y = Math.max(bounds.minY, Math.min(bounds.maxY, pen.y));
 
-          // Žala tik kol tos zonos pingvinams dovana neatiduota
-          if (!zoneAppeased) {
+          // Žala tik kol šiam pingvinui dovana neatiduota
+          if (!appeased) {
             const hitDist = Math.hypot(player.x - pen.x, player.y - pen.y);
             if (hitDist <= settings.penguinRadius + player.radius * 0.78) {
               const livesBefore = context.lives;
@@ -4423,21 +4430,21 @@
           }
         }
 
-        // Dovanos atidavimo mygtukas / sąveikos užuomina, kai priartėjama prie piktų pingvinų
-        if (nearestAngryZoneId && nearestAngryDist <= settings.interactRadius) {
+        // Dovanos atidavimo mygtukas / sąveikos užuomina, kai priartėjama prie konkretaus pikto pingvino
+        if (nearestAngryPenId && nearestAngryDist <= settings.interactRadius) {
           promptShown = true;
           const cost = settings.giftCost || 50;
           const currentScore = typeof context.getScore === 'function' ? context.getScore() : 0;
           const canAfford = currentScore >= cost;
-          const targetZone = nearestAngryZoneId;
+          const targetId = nearestAngryPenId;
           if (typeof context.setActionPrompt === 'function') {
             context.setActionPrompt({
               label: canAfford
-                ? `🎁 Atiduoti dovaną pingvinams (-${cost} tšk.)`
-                : `🎁 Dovanai pingvinams reikia ${cost} tšk. (turi ${currentScore})`,
+                ? `🎁 Atiduoti dovaną pingvinui (-${cost} tšk.)`
+                : `🎁 Dovanai pingvinui reikia ${cost} tšk. (turi ${currentScore})`,
               key: 'E',
               insufficient: !canAfford,
-              onTrigger: () => tryGiveGift(context, targetZone),
+              onTrigger: () => tryGiveGift(context, targetId),
             });
           }
         } else if (promptShown) {
@@ -4448,11 +4455,33 @@
         }
       },
 
+      renderUnderPlayer(ctx, context) {
+        const t = context.game ? context.game.elapsedVisualTime : 0;
+        const pulse = 0.5 + 0.5 * Math.sin(t * 2.6);
+
+        // Subtilus punktyrinis kiekvieno pikto pingvino prižiūrimos zonos žiedas (be teksto etikečių)
+        for (const pen of penguins) {
+          if (isPenguinAppeased(pen.id)) continue;
+          const guardR = pen.guardRadius || 240;
+          ctx.save();
+          ctx.strokeStyle = pen.chasing
+            ? `rgba(255, 118, 118, ${0.38 + pulse * 0.18})`
+            : 'rgba(180, 224, 255, 0.22)';
+          ctx.lineWidth = pen.chasing ? 2.2 : 1.5;
+          ctx.setLineDash([8, 10]);
+          ctx.beginPath();
+          ctx.arc(pen.homeX, pen.homeY, guardR, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+        }
+      },
+
       renderOverPlayer(ctx, context) {
         const t = context.game ? context.game.elapsedVisualTime : 0;
 
         for (const pen of penguins) {
-          const zoneAppeased = isZoneAppeased(pen.zoneId);
+          const appeased = isPenguinAppeased(pen.id);
           const waddleTilt = Math.sin(pen.waddle) * (pen.chasing ? 0.16 : 0.08);
           const hop = Math.abs(Math.sin(pen.waddle)) * (pen.chasing ? 3.2 : 1.5);
 
@@ -4466,7 +4495,7 @@
           ctx.fill();
 
           // Jei nuramintas – šalia padėta maža kalėdinė dovanėlė
-          if (zoneAppeased) {
+          if (appeased) {
             ctx.save();
             ctx.translate(16, 6);
             ctx.fillStyle = '#e05353';
@@ -4545,7 +4574,7 @@
           ctx.closePath();
           ctx.fill();
 
-          if (!zoneAppeased) {
+          if (!appeased) {
             // Pikta akis + surauktas antakis
             ctx.fillStyle = '#101822';
             ctx.beginPath();
@@ -5097,9 +5126,11 @@
 
     function isPlayerFarEnoughToRearm(player, cfg, center) {
       const dist = Math.hypot(player.x - center.x, player.y - center.y);
-      const rearmDist = cfg.rearmDistance || 860;
-      // Atsinaujina perėjus tiltą (x >= 2160), palikus mišką į pietus (y >= 1320) arba nutolus >= rearmDist
-      return player.x >= 2160 || player.y >= 1320 || dist >= rearmDist;
+      const rearmDist = cfg.rearmDistance || 1290;
+      const eastX = cfg.rearmEastX || 3240;
+      const southY = cfg.rearmSouthY || 1980;
+      // Atsinaujina perėjus tiltą (x >= eastX), palikus mišką į pietus (y >= southY) arba nutolus >= rearmDist
+      return player.x >= eastX || player.y >= southY || dist >= rearmDist;
     }
 
     function spawnTreeSparkles(x, y, color, count = 12) {
@@ -5691,6 +5722,538 @@
   }
 
   /**
+   * 16 trukdis (gr. 17 d.) – Sunkėjanti dovana.
+   * Žemėlapyje yra 2 atskiros užburtos dovanos (link ežero pakrantės ir link eglių miško).
+   * Vienu metu galima nešti vieną dovaną; kas 3.5 s ji sunkėja, lėtindama veikėją iki 38 %.
+   * Virš veikėjo rodomas didėjantis apskritas svorio indikatorius.
+   */
+  function createHeavyGiftSabotage() {
+    let carriedRouteId = null;
+    let deliveredIds = {};
+    let rewardClaimedIds = {};
+    let carryElapsed = 0;
+    let weightLevel = 0; // 0..maxLevel
+    let heavyFlash = 0;
+    let statusTimer = 0;
+    let pickupCooldown = 0;
+    let prevPlayerX = null;
+    let prevPlayerY = null;
+    let sparkles = [];
+
+    function getRoutes(cfg) {
+      if (!cfg) return [];
+      if (Array.isArray(cfg.routes) && cfg.routes.length > 0) return cfg.routes;
+      if (cfg.pickup && cfg.delivery) {
+        return [
+          {
+            id: 'heavy-gift-default',
+            name: 'pristatymo',
+            pickup: cfg.pickup,
+            delivery: cfg.delivery,
+            boxColor: '#b82538',
+            boxFlashColor: '#d93b4b',
+            boxStroke: '#70121f',
+            lidColor: '#cc2c41',
+            accentColor: '#ffd659',
+          },
+        ];
+      }
+      return [];
+    }
+
+    function getCarriedRoute(cfg) {
+      if (!carriedRouteId) return null;
+      return getRoutes(cfg).find((r) => r.id === carriedRouteId) || null;
+    }
+
+    function spawnBurst(x, y, colors, count = 14) {
+      for (let i = 0; i < count; i++) {
+        const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.28;
+        const spd = 32 + Math.random() * 78;
+        sparkles.push({
+          x,
+          y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 10,
+          r: 2.2 + Math.random() * 2.6,
+          life: 0.45 + Math.random() * 0.4,
+          maxLife: 0.85,
+          color: colors[i % colors.length],
+        });
+      }
+    }
+
+    function dropGift(cooldown = 0.6) {
+      carriedRouteId = null;
+      carryElapsed = 0;
+      weightLevel = 0;
+      heavyFlash = 0;
+      pickupCooldown = cooldown;
+      prevPlayerX = null;
+      prevPlayerY = null;
+    }
+
+    function getSpeedSteps(cfg) {
+      return Array.isArray(cfg.speedSteps) && cfg.speedSteps.length > 0
+        ? cfg.speedSteps
+        : [0.95, 0.80, 0.66, 0.52, 0.38];
+    }
+
+    function drawStar(ctx, cx, cy, outerR, innerR) {
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const r = i % 2 === 0 ? outerR : innerR;
+        const a = (Math.PI / 5) * i - Math.PI / 2;
+        const x = cx + Math.cos(a) * r;
+        const y = cy + Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+    }
+
+    function drawGiftBox(ctx, x, y, size, scale, pulseGlow, route) {
+      const boxColor = (route && route.boxColor) || '#b82538';
+      const boxFlashColor = (route && route.boxFlashColor) || '#d93b4b';
+      const boxStroke = (route && route.boxStroke) || '#70121f';
+      const lidColor = (route && route.lidColor) || '#cc2c41';
+      const accent = (route && route.accentColor) || '#ffd659';
+
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(scale, scale);
+
+      // Šešėlis
+      ctx.fillStyle = 'rgba(4, 10, 18, 0.42)';
+      ctx.beginPath();
+      ctx.ellipse(0, size * 0.54, size * 0.68, size * 0.3, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Dėžutės pagrindas
+      const half = size / 2;
+      ctx.fillStyle = pulseGlow > 0 ? boxFlashColor : boxColor;
+      ctx.strokeStyle = pulseGlow > 0 ? '#ffe082' : boxStroke;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-half, -half, size, size, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      // Juostelės
+      ctx.fillStyle = accent;
+      ctx.fillRect(-size * 0.13, -half, size * 0.26, size);
+      ctx.fillRect(-half, -size * 0.13, size, size * 0.26);
+
+      // Dangtelio kraštelis
+      ctx.fillStyle = lidColor;
+      ctx.beginPath();
+      ctx.roundRect(-half - 2, -half - 3, size + 4, size * 0.32, 3);
+      ctx.fill();
+      ctx.fillStyle = accent;
+      ctx.fillRect(-size * 0.14, -half - 3, size * 0.28, size * 0.32);
+
+      // Kaspinas viršuje
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.ellipse(-5, -half - 5, 5, 3, -0.45, 0, Math.PI * 2);
+      ctx.ellipse(5, -half - 5, 5, 3, 0.45, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = '#fff6d6';
+      ctx.beginPath();
+      ctx.arc(0, -half - 4, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    return {
+      id: 'grinch-16-heavy-gift',
+      day: 17,
+      name: 'Sunkėjanti dovana',
+      shortDescription:
+        '2 užburtos dovanos (link ežero ir miško); kas 3.5 s jos sunkėja ir lėtina veikėją (iki 38 % greičio).',
+      enabled: true,
+
+      init() {
+        carriedRouteId = null;
+        deliveredIds = {};
+        rewardClaimedIds = {};
+        carryElapsed = 0;
+        weightLevel = 0;
+        heavyFlash = 0;
+        statusTimer = 0;
+        pickupCooldown = 0;
+        prevPlayerX = null;
+        prevPlayerY = null;
+        sparkles = [];
+      },
+
+      reset(context, reason) {
+        const cfg = context && context.config ? context.config.HEAVY_GIFT : null;
+        dropGift((cfg && cfg.dropCooldown) || 0.6);
+        sparkles = [];
+        if (reason === 'restart') {
+          deliveredIds = {};
+          rewardClaimedIds = {};
+          statusTimer = 0;
+        }
+      },
+
+      onDisable() {
+        dropGift(0);
+        sparkles = [];
+        statusTimer = 0;
+      },
+
+      getSpeedMultiplier(context) {
+        if (!carriedRouteId) return 1.0;
+        const cfg = context && context.config ? context.config.HEAVY_GIFT : null;
+        const steps = getSpeedSteps(cfg || {});
+        const idx = Math.max(0, Math.min(steps.length - 1, weightLevel));
+        return steps[idx];
+      },
+
+      getOverheadBadge(context) {
+        if (!carriedRouteId) return null;
+        const cfg = context && context.config ? context.config.HEAVY_GIFT : null;
+        const steps = getSpeedSteps(cfg || {});
+        const maxLevel = Math.max(1, steps.length - 1);
+        const interval = (cfg && cfg.heavierInterval) || 3.5;
+        // Ratukas DIDĖJA (nuo 0 iki 1.0) su augančiu svoriu
+        const ratio = Math.min(1, carryElapsed / (maxLevel * interval));
+        const color = weightLevel >= maxLevel ? '#ff6b6b' : weightLevel >= 2 ? '#ffae42' : '#ffd659';
+        return {
+          icon: '🎁',
+          ratio,
+          color,
+          bgColor: 'rgba(42, 22, 18, 0.9)',
+          trackColor: 'rgba(255, 255, 255, 0.24)',
+        };
+      },
+
+      getStatusLabel(context) {
+        if (carriedRouteId) {
+          const cfg = context && context.config ? context.config.HEAVY_GIFT : null;
+          const steps = getSpeedSteps(cfg || {});
+          const maxLevel = steps.length - 1;
+          const pct = Math.round(steps[Math.min(maxLevel, weightLevel)] * 100);
+          return `Sunki dovana (${weightLevel}/${maxLevel} • ${pct}%)`;
+        }
+        if (statusTimer > 0) {
+          const cfg = context && context.config ? context.config.HEAVY_GIFT : null;
+          const total = getRoutes(cfg).length;
+          const done = Object.keys(deliveredIds).filter((k) => deliveredIds[k]).length;
+          return total > 1 ? `Dovana pristatyta (${done}/${total})!` : 'Dovana pristatyta!';
+        }
+        return null;
+      },
+
+      update(dt, context) {
+        const cfg = context.config.HEAVY_GIFT;
+        const routes = getRoutes(cfg);
+        if (!routes.length) return;
+        const player = context.player;
+
+        if (statusTimer > 0) statusTimer = Math.max(0, statusTimer - dt);
+        if (heavyFlash > 0) heavyFlash = Math.max(0, heavyFlash - dt);
+        if (pickupCooldown > 0) pickupCooldown = Math.max(0, pickupCooldown - dt);
+
+        for (let i = sparkles.length - 1; i >= 0; i--) {
+          const sp = sparkles[i];
+          sp.life -= dt;
+          if (sp.life <= 0) {
+            sparkles.splice(i, 1);
+            continue;
+          }
+          sp.x += sp.vx * dt;
+          sp.y += sp.vy * dt;
+          sp.vx *= 0.92;
+          sp.vy *= 0.92;
+        }
+
+        // Jei veikėjas staiga teleportuotas (pvz., žalio rūko ar sniego senio) – saugiai grąžiname dovaną į paėmimo vietą
+        if (carriedRouteId && prevPlayerX !== null && prevPlayerY !== null) {
+          if (Math.hypot(player.x - prevPlayerX, player.y - prevPlayerY) > 450) {
+            dropGift(cfg.dropCooldown || 0.6);
+            return;
+          }
+        }
+        prevPlayerX = player.x;
+        prevPlayerY = player.y;
+
+        if (!carriedRouteId) {
+          if (pickupCooldown > 0) return;
+          for (const route of routes) {
+            if (deliveredIds[route.id]) continue;
+            const distPickup = Math.hypot(player.x - route.pickup.x, player.y - route.pickup.y);
+            if (distPickup <= (cfg.pickupRadius || 34) + player.radius * 0.4) {
+              carriedRouteId = route.id;
+              carryElapsed = 0;
+              weightLevel = 0;
+              heavyFlash = 0.35;
+              spawnBurst(route.pickup.x, route.pickup.y, [route.accentColor || '#ffd659', route.boxColor || '#ff6b6b', '#ffffff'], 14);
+              if (context.game && context.game.audio && typeof context.game.audio.playCollect === 'function') {
+                context.game.audio.playCollect();
+              }
+              const intervalSec = cfg.heavierInterval || 3.5;
+              context.showToast(
+                `Paėmei užburtą dovaną! Nunešk ją į ${route.name} pristatymo tašką – kas ${intervalSec} s ji sunkės!`,
+                'gold'
+              );
+              break;
+            }
+          }
+          return;
+        }
+
+        const activeRoute = getCarriedRoute(cfg);
+        if (!activeRoute) {
+          dropGift(0);
+          return;
+        }
+
+        // Nešant dovaną: kas `heavierInterval` sekundžių ji pasunkėja 1 lygiu
+        const steps = getSpeedSteps(cfg);
+        const maxLevel = steps.length - 1;
+        const interval = cfg.heavierInterval || 3.5;
+
+        carryElapsed += dt;
+        const nextLevel = Math.min(maxLevel, Math.floor(carryElapsed / interval));
+        if (nextLevel > weightLevel) {
+          weightLevel = nextLevel;
+          heavyFlash = 0.45;
+          const pct = Math.round(steps[weightLevel] * 100);
+          spawnBurst(player.x, player.y + 4, ['#d9ecff', '#ffae42', activeRoute.accentColor || '#ffd659'], 8);
+          if (context.game && context.game.audio && typeof context.game.audio.playTone === 'function') {
+            context.game.audio.playTone(Math.max(95, 195 - weightLevel * 22), 0.16, 'triangle', 0.06, 0);
+          }
+          if (weightLevel >= maxLevel) {
+            context.showToast(
+              `Dovana tapo maksimaliai sunki (${weightLevel}/${maxLevel})! Greitis: ${pct}%.`,
+              'warning'
+            );
+          } else {
+            context.showToast(
+              `Dovana pasunkėjo (${weightLevel}/${maxLevel})! Greitis sumažėjo iki ${pct}%.`,
+              'warning'
+            );
+          }
+        }
+
+        // Tikriname ar pasiektas būtent šios dovanos pristatymo taškas
+        const distDelivery = Math.hypot(player.x - activeRoute.delivery.x, player.y - activeRoute.delivery.y);
+        if (distDelivery <= (cfg.deliveryRadius || 42) + player.radius * 0.4) {
+          const finishedId = activeRoute.id;
+          carriedRouteId = null;
+          deliveredIds[finishedId] = true;
+          carryElapsed = 0;
+          weightLevel = 0;
+          heavyFlash = 0;
+          statusTimer = 4.2;
+
+          const pts = (context.config.SCORE_REWARDS && context.config.SCORE_REWARDS.heavyGift) || 50;
+          const giveBonus = !rewardClaimedIds[finishedId];
+          if (giveBonus) {
+            rewardClaimedIds[finishedId] = true;
+            if (typeof context.addScore === 'function') {
+              context.addScore(pts);
+            }
+          }
+
+          spawnBurst(
+            activeRoute.delivery.x,
+            activeRoute.delivery.y,
+            [activeRoute.accentColor || '#ffd659', activeRoute.boxColor || '#ff6b6b', '#7be39e', '#ffffff'],
+            22
+          );
+          if (context.game && context.game.audio && typeof context.game.audio.playCheckpoint === 'function') {
+            context.game.audio.playCheckpoint();
+          }
+          context.showToast(
+            giveBonus
+              ? `Dovana sėkmingai pristatyta į ${activeRoute.name} tašką (+${pts} tšk.)! Sunkumas dingo!`
+              : `Dovana sėkmingai pristatyta į ${activeRoute.name} tašką! Sunkumas dingo!`,
+            'gold'
+          );
+        }
+      },
+
+      renderUnderPlayer(ctx, context) {
+        const cfg = context.config.HEAVY_GIFT;
+        const routes = getRoutes(cfg);
+        if (!routes.length) return;
+        const t = context.game ? context.game.elapsedVisualTime : 0;
+
+        for (const route of routes) {
+          const isCarried = carriedRouteId === route.id;
+          const isDelivered = Boolean(deliveredIds[route.id]);
+          const accent = route.accentColor || '#ffd659';
+
+          // 1. Subtili punktyrinė gija nuo veikėjo link šios dovanos pristatymo taško
+          if (isCarried && context.player) {
+            ctx.save();
+            ctx.strokeStyle = accent;
+            ctx.globalAlpha = 0.36;
+            ctx.lineWidth = 3;
+            ctx.setLineDash([10, 12]);
+            ctx.lineDashOffset = -t * 36;
+            ctx.beginPath();
+            ctx.moveTo(context.player.x, context.player.y);
+            ctx.lineTo(route.delivery.x, route.delivery.y);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.restore();
+          }
+
+          // 2. Paėmimo taško švytintis žiedas (kol ši dovana dar nepakelta)
+          if (!isCarried && !isDelivered) {
+            const pulse = 0.5 + 0.5 * Math.sin(t * 3.1);
+            ctx.save();
+            ctx.translate(route.pickup.x, route.pickup.y);
+
+            ctx.globalAlpha = 0.28 + pulse * 0.14;
+            ctx.fillStyle = accent;
+            ctx.beginPath();
+            ctx.arc(0, 0, 26 + pulse * 4, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.globalAlpha = 0.45 + pulse * 0.32;
+            ctx.strokeStyle = accent;
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.arc(0, 0, 26 + pulse * 3, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // 3. Pristatymo taško aikštelė
+          const dPulse = 0.5 + 0.5 * Math.sin(t * (isCarried ? 4.4 : 2.2));
+          ctx.save();
+          ctx.translate(route.delivery.x, route.delivery.y);
+
+          const padR = 36;
+          ctx.fillStyle = isDelivered ? 'rgba(24, 58, 42, 0.78)' : 'rgba(28, 34, 48, 0.74)';
+          ctx.strokeStyle = isDelivered ? '#7be39e' : accent;
+          ctx.lineWidth = isCarried ? 3.2 : 2.2;
+          ctx.beginPath();
+          ctx.arc(0, 0, padR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.strokeStyle = isDelivered ? 'rgba(182, 248, 204, 0.45)' : accent;
+          ctx.globalAlpha = isDelivered ? 0.6 : 0.48;
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([6, 6]);
+          ctx.beginPath();
+          ctx.arc(0, 0, padR - 8, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          if (!isDelivered) {
+            ctx.fillStyle = accent;
+            ctx.globalAlpha = isCarried ? 0.72 + dPulse * 0.28 : 0.52;
+            drawStar(ctx, 0, 0, 12, 5.5);
+            ctx.fill();
+          }
+
+          if (isCarried) {
+            const wave = (t * 0.9) % 1;
+            ctx.strokeStyle = accent;
+            ctx.globalAlpha = (1 - wave) * 0.74;
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.arc(0, 0, padR + wave * 28, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+
+          ctx.restore();
+        }
+      },
+
+      renderOverPlayer(ctx, context) {
+        const cfg = context.config.HEAVY_GIFT;
+        const routes = getRoutes(cfg);
+        if (!routes.length) return;
+        const t = context.game ? context.game.elapsedVisualTime : 0;
+
+        for (const route of routes) {
+          const isCarried = carriedRouteId === route.id;
+          const isDelivered = Boolean(deliveredIds[route.id]);
+
+          // 1. Dovana paėmimo taške
+          if (!isCarried && !isDelivered) {
+            const bob = Math.sin(t * 2.8) * 3.5;
+            drawGiftBox(ctx, route.pickup.x, route.pickup.y - 6 + bob, 24, 1.0, 0, route);
+          }
+
+          // 2. Dovana pristatymo taške (jau įteikta)
+          if (isDelivered) {
+            drawGiftBox(ctx, route.delivery.x, route.delivery.y - 4, 24, 1.0, 0, route);
+          }
+
+          // 3. Nešama dovana prie veikėjo + krypties rodyklė link jos pristatymo taško
+          if (isCarried && context.player) {
+            const p = context.player;
+            const jumpLift = (p.jumpHeight || 0) * 18;
+            const fx = p.facingX || 1;
+            const fy = p.facingY || 0;
+            const gx = p.x + fx * 15;
+            const gy = p.y + fy * 10 - 6 - jumpLift + Math.sin(t * 7) * 1.2;
+            const heftScale = 0.88 + weightLevel * 0.065 + (heavyFlash > 0 ? 0.1 : 0);
+            drawGiftBox(ctx, gx, gy, 20, heftScale, heavyFlash, route);
+
+            if (heavyFlash > 0) {
+              ctx.save();
+              ctx.strokeStyle = `rgba(255, 138, 76, ${heavyFlash * 1.4})`;
+              ctx.lineWidth = 3;
+              ctx.beginPath();
+              ctx.arc(p.x, p.y, p.radius + (1 - heavyFlash / 0.45) * 26, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.restore();
+            }
+
+            const dx = route.delivery.x - p.x;
+            const dy = route.delivery.y - p.y;
+            const dist = Math.hypot(dx, dy);
+            if (dist > 140) {
+              const ang = Math.atan2(dy, dx);
+              ctx.save();
+              ctx.translate(p.x + Math.cos(ang) * 44, p.y + Math.sin(ang) * 44 - jumpLift * 0.4);
+              ctx.rotate(ang);
+              ctx.fillStyle = route.accentColor || '#ffd659';
+              ctx.strokeStyle = '#1b2230';
+              ctx.lineWidth = 1.6;
+              ctx.beginPath();
+              ctx.moveTo(9, 0);
+              ctx.lineTo(-5, -5.5);
+              ctx.lineTo(-2.5, 0);
+              ctx.lineTo(-5, 5.5);
+              ctx.closePath();
+              ctx.fill();
+              ctx.stroke();
+              ctx.restore();
+            }
+          }
+        }
+
+        // 4. Dalelės
+        for (const sp of sparkles) {
+          const alpha = Math.max(0, sp.life / sp.maxLife);
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = sp.color;
+          ctx.beginPath();
+          ctx.arc(sp.x, sp.y, sp.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      },
+    };
+  }
+
+  /**
    * Užregistruoja visus šiuo metu įgyvendintus Grinčo trukdžius.
    * Kiekvienas naujas trukdis pridedamas čia vienu `manager.register(...)` skambučiu.
    */
@@ -5710,6 +6273,7 @@
     manager.register(createAngryPenguinsSabotage());
     manager.register(createGrinchLaughSabotage());
     manager.register(createEnchantedTreesSabotage());
+    manager.register(createHeavyGiftSabotage());
   }
 
   StolenStar.SabotageManager = SabotageManager;

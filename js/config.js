@@ -13,7 +13,8 @@
 
   const CONFIG = {
     // Pagrindinės taisyklės
-    TOTAL_TIME_SECONDS: 3600, // 1 valanda (60:00)
+    TOTAL_TIME_SECONDS: 900, // 15 minučių (15:00 – suderinta su ~8–15 min. ekspedicijos tempu)
+    TIMER_URGENT_SECONDS: 180, // Paskutinės 3 minutės pažymimos kaip skubios
     START_NIGHT_HOUR: 20, // Gruodžio 23 d. 20:00
     END_NIGHT_HOUR: 24, // Kūčių vidurnaktis (00:00)
     MAX_LIVES: 3, // 3 snaigės
@@ -22,11 +23,11 @@
     TOTAL_PLANNED_SABOTAGES: 21,
 
     // Veikėjo parametrai (effectiveSpeed = baseSpeed * speedMultiplier)
-    PLAYER_BASE_SPEED: 225,
+    PLAYER_BASE_SPEED: 175,
     PLAYER_RADIUS: 15,
-    PLAYER_JUMP_DURATION: 0.45, // Šuolio trukmė (s)
+    PLAYER_JUMP_DURATION: 0.50, // Šuolio trukmė (s) – patogiai peršoka pūgos kauburius
     PLAYER_JUMP_COOLDOWN: 0.16, // Trumpa pauzė po nusileidimo (s)
-    PLAYER_JUMP_SPEED_BOOST: 1.18, // Nedidelis šuolio pagreitėjimas judėjimo kryptimi
+    PLAYER_JUMP_SPEED_BOOST: 1.22, // Nedidelis šuolio pagreitėjimas judėjimo kryptimi
     SHARD_COLLECT_RADIUS: 30,
     CHECKPOINT_RADIUS: 42,
 
@@ -341,12 +342,12 @@
       {
         id: 'fog-forest-clearing',
         label: 'Eglių miško proskyna',
-        x: 750,
+        x: 625, // Centruota tiesiai virš šiaurinio miško kelio (praplėtus 1.5× -> 938, 1523)
         y: 1015,
         r: 56,
-        driftX: 95,
-        driftY: 36,
-        speed: 0.72,
+        driftX: 155, // Pilnai perskrenda visą kelią iš vienos pusės į kitą ir atlaisvina kraštuose
+        driftY: 20,
+        speed: 0.60,
         phase: 0,
       },
       {
@@ -355,20 +356,20 @@
         x: 815,
         y: 530,
         r: 54,
-        driftX: 105,
-        driftY: 38,
-        speed: 0.65,
+        driftX: 150, // Pilnai perskrenda šiaurinį miško perėjimą (saugiai nepasiekiant fake-shard-2)
+        driftY: 22,
+        speed: 0.56,
         phase: 2.1,
       },
       {
         id: 'fog-cave-approach',
         label: 'Šiaurinė ežero prieiga prie olos',
-        x: 2530,
+        x: 2690, // Centruota tiesiai prieš pietinį olos įėjimą (praplėtus 1.5× -> 4035, 1838)
         y: 1225,
         r: 50,
-        driftX: 85,
-        driftY: 28,
-        speed: 0.78,
+        driftX: 175, // Pilnai perskrenda visą 240 px pietinį olos įėjimą (3915..4155)
+        driftY: 16,
+        speed: 0.58,
         phase: 4.2,
       },
     ],
@@ -512,6 +513,7 @@
       keyPiece: 30,
       riddle: 40,
       enchantedTrees: 45,
+      heavyGift: 50,
       checkpoint: 20,
       giftPickup: 25,
     },
@@ -524,22 +526,19 @@
       { id: 'gift-6', x: 2690, y: 1320, value: 25, color: '#4db886', ribbon: '#ffd966' },
     ],
 
-    // 13 trukdis – Pikti pingvinai (Užšalusio ežero zonoje puola veikėją, kol šis neatiduoda 50 taškų dovanos)
+    // 13 trukdis – Pikti pingvinai (kiekvienas turi savo prižiūrimos zonos spindulį ir prašo atskiros 50 tšk. dovanos)
     ANGRY_PENGUINS_SETTINGS: {
-      giftCost: 50, // Kiek taškų kainuoja nuraminti pingvinus dovana
-      interactRadius: 235, // Atstumas, kuriame pasirodo mygtukas / leidžiama atiduoti dovaną su E
-      aggroRadius: 265, // Atstumas, kuriame pikti pingvinai pradeda vytis veikėją
+      giftCost: 50, // Kiek taškų kainuoja nuraminti vieną pingviną dovana
+      interactRadius: 195, // Atstumas, kuriame pasirodo mygtukas / leidžiama atiduoti dovaną su E
+      defaultGuardRadius: 485, // Pingvino prižiūrimos zonos spindulys (išėjus už jo – nebesiveja)
       penguinRadius: 15,
-      patrolSpeed: 1.35,
-      chaseSpeed: 122,
-      maxLeash: 230,
+      patrolSpeed: 1.15,
+      chaseSpeed: 88, // Lėtesnis už veikėją (175 px/s), kad būtų galima pabėgti nedavus dovanos
     },
     ANGRY_PENGUINS: [
-      { id: 'penguin-1', zoneId: 'frozen_lake', x: 1855, y: 1680, patrolRx: 46, patrolRy: 30, phase: 0.0 },
-      { id: 'penguin-2', zoneId: 'frozen_lake', x: 2150, y: 1645, patrolRx: 52, patrolRy: 32, phase: 1.5 },
-      { id: 'penguin-3', zoneId: 'frozen_lake', x: 2430, y: 1665, patrolRx: 48, patrolRy: 34, phase: 3.1 },
-      { id: 'penguin-4', zoneId: 'frozen_lake', x: 2745, y: 1745, patrolRx: 46, patrolRy: 32, phase: 4.6 },
-      { id: 'penguin-bridge', zoneId: 'ice_bridge', x: 1890, y: 780, patrolRx: 68, patrolRy: 22, phase: 0.9 },
+      { id: 'penguin-lake-west', zoneId: 'frozen_lake', x: 1920, y: 1680, patrolRx: 34, patrolRy: 22, guardRadius: 485, phase: 0.0 },
+      { id: 'penguin-lake-east', zoneId: 'frozen_lake', x: 2560, y: 1580, patrolRx: 34, patrolRy: 22, guardRadius: 485, phase: 2.3 },
+      { id: 'penguin-bridge', zoneId: 'ice_bridge', x: 1890, y: 780, patrolRx: 44, patrolRy: 16, guardRadius: 340, phase: 0.9 },
     ],
 
     // 14 trukdis – Grinčo juokas (prie olos ir oloje iš dangaus krenta didelės „CHA“ raidės-kliūtys)
@@ -630,6 +629,40 @@
           color: '#c98aff',
           glow: 'rgba(201, 138, 255, 0.72)',
           noteFreq: 1046.5, // C6
+        },
+      ],
+    },
+
+    // 16 trukdis – Sunkėjanti dovana (2 atskiros dovanos: link ežero ir link miško; kas 3.5 s jos sunkėja ir lėtina veikėją)
+    HEAVY_GIFT: {
+      pickupRadius: 34,
+      deliveryRadius: 42,
+      heavierInterval: 3.5, // Kas kiek sekundžių dovana pasunkėja 1 lygiu (s) – truputį ilgesnis nei tiesaus ėjimo laikas
+      // Greičio daugikliai pagal svorio lygį (0 -> 1 -> 2 -> 3 -> 4; apatinė riba 38%)
+      speedSteps: [0.95, 0.80, 0.66, 0.52, 0.38],
+      dropCooldown: 0.6, // Trumpa apsauga nuo netyčinio momentinio pakėlimo po atstatymo
+      routes: [
+        {
+          id: 'heavy-gift-lake',
+          name: 'ežero pakrantės',
+          pickup: { x: 560, y: 1692 }, // Tiesiai ant dirbtuvių kelio į rytus (praplėtus 1.5× -> 840, 2538)
+          delivery: { x: 1410, y: 1810 }, // Snieguota ežero pakrantė rytuose (praplėtus 1.5× -> 2115, 2715)
+          boxColor: '#b82538',
+          boxFlashColor: '#d93b4b',
+          boxStroke: '#70121f',
+          lidColor: '#cc2c41',
+          accentColor: '#ffd659',
+        },
+        {
+          id: 'heavy-gift-forest',
+          name: 'eglių miško',
+          pickup: { x: 565, y: 1475 }, // Prie šiaurinio išėjimo iš dirbtuvių kiemo link miško (praplėtus 1.5× -> 848, 2213)
+          delivery: { x: 755, y: 815 }, // Atvira eglių miško proskyna ties kelio posūkiu (praplėtus 1.5× -> 1133, 1223)
+          boxColor: '#255da8',
+          boxFlashColor: '#3b82d6',
+          boxStroke: '#12315c',
+          lidColor: '#2f6fc4',
+          accentColor: '#7fd4f5',
         },
       ],
     },
@@ -959,6 +992,234 @@
       },
     ],
   };
+
+  /**
+   * Praplečia pasaulio koordinates ir atstumus tarp zonų (3300×2200 → 4950×3300),
+   * išlaikant patogius veikėjo sąveikos spindulius, peršokamą pūgos kauburių storį
+   * ir užburtų eglučių proskynos proporcijas.
+   */
+  function applyWorldScale(cfg, s) {
+    const sc = (v) => Math.round(v * s);
+    const scalePoint = (p) => {
+      if (!p) return;
+      p.x = sc(p.x);
+      p.y = sc(p.y);
+    };
+    const scaleRect = (r) => {
+      if (!r) return;
+      r.x = sc(r.x);
+      r.y = sc(r.y);
+      r.w = sc(r.w);
+      r.h = sc(r.h);
+    };
+
+    cfg.WORLD_SCALE = s;
+    cfg.WORLD_WIDTH = sc(cfg.WORLD_WIDTH);
+    cfg.WORLD_HEIGHT = sc(cfg.WORLD_HEIGHT);
+    scalePoint(cfg.PLAYER_START);
+
+    // 1. Klampios pusnys
+    for (const d of cfg.SNOWDRIFTS || []) {
+      scalePoint(d);
+      d.rx = Math.round(d.rx * 1.25);
+      d.ry = Math.round(d.ry * 1.25);
+    }
+
+    // 2. Varveklių zonos
+    for (const z of cfg.ICICLE_ZONES || []) scaleRect(z);
+
+    // 4. Apversti ženklai
+    for (const sign of cfg.INVERTED_SIGNS || []) scalePoint(sign);
+
+    // 5. Užrakinti vartai (sandariai uždaro išplėstą olos angą, išlaikant tvarkingą storį)
+    for (const g of cfg.LOCKED_GATES || []) {
+      if (g.orientation === 'vertical') {
+        const cx = sc(g.x + g.w / 2);
+        const thick = 32;
+        g.x = cx - thick / 2;
+        g.w = thick;
+        g.y = sc(g.y);
+        g.h = sc(g.h);
+      } else {
+        const cy = sc(g.y + g.h / 2);
+        const thick = 32;
+        g.y = cy - thick / 2;
+        g.h = thick;
+        g.x = sc(g.x);
+        g.w = sc(g.w);
+      }
+    }
+    for (const kp of cfg.KEY_PIECES || []) scalePoint(kp);
+
+    // 6. Žali pėdsakai ant ledo
+    if (cfg.THIN_ICE_SETTINGS) {
+      scaleRect(cfg.THIN_ICE_SETTINGS.bounds);
+      scalePoint(cfg.THIN_ICE_SETTINGS.safeReturnPos);
+      cfg.THIN_ICE_SETTINGS.safeHalfWidth = Math.round(cfg.THIN_ICE_SETTINGS.safeHalfWidth * 1.42);
+    }
+    for (const track of cfg.THIN_ICE_TRACKS || []) {
+      for (const pt of track) {
+        pt[0] = sc(pt[0]);
+        pt[1] = sc(pt[1]);
+      }
+    }
+
+    // 7. Sumaišytos šukės
+    for (const fs of cfg.FAKE_SHARDS || []) scalePoint(fs);
+
+    // 8. Pūgos sniego kauburiai (ilgis praplečiamas per visą kelią, storis paliekamas peršokamas ~38 px)
+    for (const m of cfg.BLIZZARD_MOUNDS || []) {
+      if (m.orientation === 'vertical') {
+        const cx = sc(m.x + m.w / 2);
+        const thick = 38;
+        m.x = cx - thick / 2;
+        m.w = thick;
+        m.y = sc(m.y);
+        m.h = sc(m.h);
+      } else {
+        const cy = sc(m.y + m.h / 2);
+        const thick = 38;
+        m.y = cy - thick / 2;
+        m.h = thick;
+        m.x = sc(m.x);
+        m.w = sc(m.w);
+      }
+    }
+
+    // 9. Žalias rūkas
+    for (const fog of cfg.GREEN_FOG_CLOUDS || []) {
+      scalePoint(fog);
+      fog.r = Math.round(fog.r * 1.25);
+      fog.driftX = sc(fog.driftX);
+      fog.driftY = sc(fog.driftY);
+    }
+
+    // 10. Šikšnosparniai ir žibintas (prailginta degimo trukmė ilgesnei olai)
+    if (cfg.CAVE_BATS_SETTINGS) {
+      cfg.CAVE_BATS_SETTINGS.lanternDuration = 14;
+      cfg.CAVE_BATS_SETTINGS.batAggroRadius = 200;
+      cfg.CAVE_BATS_SETTINGS.batMaxLeash = 245;
+      cfg.CAVE_BATS_SETTINGS.batChaseSpeed = 100;
+    }
+    scalePoint(cfg.CAVE_LANTERN);
+    for (const bat of cfg.CAVE_BATS || []) {
+      scalePoint(bat);
+      bat.patrolRx = sc(bat.patrolRx);
+      bat.patrolRy = sc(bat.patrolRy);
+    }
+
+    // 11. Ledo kerai
+    if (cfg.FROST_PINES_SETTINGS) {
+      scaleRect(cfg.FROST_PINES_SETTINGS.forestBounds);
+      cfg.FROST_PINES_SETTINGS.triggerExtraRadius = 120;
+      cfg.FROST_PINES_SETTINGS.needleMaxRange = 390;
+    }
+
+    // 12. Sargas su mįsle
+    if (cfg.RIDDLE_GUARDIAN) {
+      const rg = cfg.RIDDLE_GUARDIAN;
+      rg.x = sc(rg.x);
+      rg.y = sc(rg.y);
+      rg.asideX = sc(rg.asideX);
+      rg.asideY = sc(rg.asideY);
+      rg.rearmDistance = sc(rg.rearmDistance || 760);
+      rg.rearmEastX = sc(2200);
+      rg.rearmSouthY = sc(1320);
+      if (rg.barrier) {
+        const cx = sc(rg.barrier.x + rg.barrier.w / 2);
+        rg.barrier.w = 36;
+        rg.barrier.x = cx - 18;
+        rg.barrier.y = sc(rg.barrier.y);
+        rg.barrier.h = sc(rg.barrier.h);
+      }
+    }
+
+    // 13. Dovanėlės ir pikti pingvinai
+    for (const g of cfg.GIFT_PICKUPS || []) scalePoint(g);
+    if (cfg.ANGRY_PENGUINS_SETTINGS) {
+      cfg.ANGRY_PENGUINS_SETTINGS.interactRadius = 195;
+      cfg.ANGRY_PENGUINS_SETTINGS.defaultGuardRadius = 485;
+      cfg.ANGRY_PENGUINS_SETTINGS.chaseSpeed = 88;
+    }
+    for (const pen of cfg.ANGRY_PENGUINS || []) {
+      scalePoint(pen);
+      pen.patrolRx = Math.round(pen.patrolRx * 1.15);
+      pen.patrolRy = Math.round(pen.patrolRy * 1.15);
+    }
+
+    // 14. Grinčo juokas
+    if (cfg.GRINCH_LAUGH_SETTINGS) {
+      scaleRect(cfg.GRINCH_LAUGH_SETTINGS.activeBounds);
+    }
+
+    // 15. Užburtos eglutės (4 eglutės paliekamos patogiu atstumu viena nuo kitos aplink naują centrą)
+    if (cfg.ENCHANTED_TREES) {
+      const et = cfg.ENCHANTED_TREES;
+      scalePoint(et.clearingCenter);
+      et.activateRadius = 235;
+      et.leaveResetRadius = 360;
+      et.rearmDistance = sc(et.rearmDistance || 860);
+      et.rearmEastX = sc(2160);
+      et.rearmSouthY = sc(1320);
+      if (et.barrier) {
+        const cx = sc(et.barrier.x + et.barrier.w / 2);
+        et.barrier.w = 26;
+        et.barrier.x = cx - 13;
+        et.barrier.y = sc(et.barrier.y);
+        et.barrier.h = sc(et.barrier.h);
+      }
+      const offsets = [
+        [-58, -115],
+        [58, -115],
+        [-58, 115],
+        [58, 115],
+      ];
+      (et.trees || []).forEach((tr, i) => {
+        const off = offsets[i] || [0, 0];
+        tr.x = et.clearingCenter.x + off[0];
+        tr.y = et.clearingCenter.y + off[1];
+      });
+    }
+
+    // 16. Sunkėjanti dovana (visi maršrutai)
+    if (cfg.HEAVY_GIFT) {
+      for (const route of cfg.HEAVY_GIFT.routes || []) {
+        scalePoint(route.pickup);
+        scalePoint(route.delivery);
+      }
+      if (cfg.HEAVY_GIFT.pickup) scalePoint(cfg.HEAVY_GIFT.pickup);
+      if (cfg.HEAVY_GIFT.delivery) scalePoint(cfg.HEAVY_GIFT.delivery);
+    }
+
+    // Zonos, reljefas, kontroliniai taškai, kliūtys ir šukės
+    for (const z of cfg.ZONES || []) {
+      scaleRect(z.bounds);
+      scalePoint(z.labelPos);
+    }
+    for (const f of cfg.TERRAIN_FEATURES || []) {
+      if (f.type === 'path') {
+        for (const pt of f.points) {
+          pt[0] = sc(pt[0]);
+          pt[1] = sc(pt[1]);
+        }
+      } else {
+        scaleRect(f);
+        if (typeof f.radius === 'number') f.radius = Math.round(f.radius * 1.25);
+      }
+    }
+    for (const cp of cfg.CHECKPOINTS || []) scalePoint(cp);
+    for (const o of cfg.OBSTACLES || []) {
+      if (o.shape === 'rect') {
+        scaleRect(o);
+      } else if (o.shape === 'circle') {
+        scalePoint(o);
+        o.r = Math.round(o.r * 1.2);
+      }
+    }
+    for (const sh of cfg.SHARDS || []) scalePoint(sh);
+  }
+
+  applyWorldScale(CONFIG, 1.5);
 
   StolenStar.CONFIG = CONFIG;
 })(window);
