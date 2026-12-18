@@ -1661,7 +1661,7 @@
       // Lengvas ekrano drebėjimas praradus snaigę
       let shakeX = 0;
       let shakeY = 0;
-      if (this.screenShakeTime > 0) {
+      if (this.screenShakeTime > 0 && this.state !== GAME_STATE.PAUSED) {
         const mag = this.screenShakeTime * 18;
         shakeX = (Math.random() - 0.5) * mag;
         shakeY = (Math.random() - 0.5) * mag;

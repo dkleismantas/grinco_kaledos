@@ -6254,6 +6254,889 @@
   }
 
   /**
+   * 17 trukdis (gr. 18 d.) – Žaisliukų lavina.
+   * Atskira šiaurės vakarų miško šlaito kišenė (X: 90..990, Y: 60..1050) su #3 šuke.
+   * Bangomis rieda dideli eglutės žaisliukai su sniego pėdsaku, atšoka nuo kliūčių į šalis,
+   * o pataikę į veikėją sudūžta ir atima 1 snaigę (su esama 1.2 s neliečiamumo apsauga).
+   * Pasiekę apatinę šlaito ribą žaisliukai sudūžta ir nerieda per visą mišką.
+   */
+  function createOrnamentAvalancheSabotage() {
+    const PALETTE = [
+      { base: '#d9384a', dark: '#7a1220', highlight: '#ff9ca8', stripe: '#ffd659' },
+      { base: '#e5b234', dark: '#7d570b', highlight: '#fff0b3', stripe: '#ffffff' },
+      { base: '#3478cc', dark: '#133563', highlight: '#9fd0ff', stripe: '#ffe082' },
+      { base: '#2ca06b', dark: '#0f4c30', highlight: '#92f0c4', stripe: '#ffd659' },
+      { base: '#9654cc', dark: '#461b69', highlight: '#deb8ff', stripe: '#ffe082' },
+    ];
+
+    let ornaments = [];
+    let telegraphs = []; // { x, y, r, timer, duration, palette }
+    let particles = []; // stiklo šukės, auksinės kibirkštys, sniego gūsiai ir snaigės
+    let flashes = []; // trumpi sudužimo blyksniai
+    let waveTimer = 0.75;
+    let wasNearZone = false;
+    let enteredToastCooldown = 0;
+
+    function clearAll() {
+      ornaments = [];
+      telegraphs = [];
+      particles = [];
+      flashes = [];
+    }
+
+    function isPlayerInBounds(player, b, margin = 0) {
+      return (
+        player.x >= b.x - margin &&
+        player.x <= b.x + b.w + margin &&
+        player.y >= b.y - margin &&
+        player.y <= b.y + b.h + margin
+      );
+    }
+
+    function triggerLightShake(context, duration) {
+      if (context && context.game && typeof context.game.screenShakeTime === 'number') {
+        context.game.screenShakeTime = Math.max(context.game.screenShakeTime, duration);
+      }
+    }
+
+    function spawnShatter(x, y, palette, isPlayerHit = false) {
+      const shardCount = isPlayerHit ? 22 : 16;
+      const speedBoost = isPlayerHit ? 1.25 : 1.0;
+
+      // Trumpas ryškus sudužimo blyksnis + bėgantis žiedas
+      flashes.push({
+        x,
+        y,
+        maxR: isPlayerHit ? 68 : 48,
+        life: isPlayerHit ? 0.22 : 0.16,
+        maxLife: isPlayerHit ? 0.22 : 0.16,
+        color: palette.highlight,
+        ringColor: palette.stripe,
+      });
+
+      // Spalvotos stiklo šukės su ryškesniu išskriejimu į šalis
+      for (let i = 0; i < shardCount; i++) {
+        const ang = (Math.PI * 2 * i) / shardCount + (Math.random() - 0.5) * 0.42;
+        const spd = (62 + Math.random() * 145) * speedBoost;
+        particles.push({
+          kind: 'shard',
+          x: x + Math.cos(ang) * 4,
+          y: y + Math.sin(ang) * 4,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 22,
+          size: (3.2 + Math.random() * 4.4) * (isPlayerHit ? 1.15 : 1.0),
+          rot: Math.random() * Math.PI * 2,
+          vrot: (Math.random() - 0.5) * 18,
+          life: 0.42 + Math.random() * 0.34,
+          maxLife: 0.76,
+          color: i % 4 === 0 ? '#ffffff' : i % 3 === 0 ? palette.stripe : i % 2 === 0 ? palette.highlight : palette.base,
+        });
+      }
+
+      // Auksinių metalinio dangtelio / stiklo kibirkštėlių purslai
+      for (let i = 0; i < (isPlayerHit ? 10 : 6); i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = (90 + Math.random() * 150) * speedBoost;
+        particles.push({
+          kind: 'spark',
+          x,
+          y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 16,
+          size: 1.8 + Math.random() * 1.8,
+          life: 0.24 + Math.random() * 0.22,
+          maxLife: 0.46,
+          color: i % 2 === 0 ? '#fff4cc' : palette.stripe,
+        });
+      }
+
+      // Sniego debesėlis ir kelios skriejančios snaigės
+      for (let i = 0; i < (isPlayerHit ? 12 : 9); i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 24 + Math.random() * 82;
+        particles.push({
+          kind: 'snow',
+          x: x + (Math.random() - 0.5) * 10,
+          y: y + (Math.random() - 0.5) * 8,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 10,
+          size: 4 + Math.random() * 5.5,
+          life: 0.42 + Math.random() * 0.32,
+          maxLife: 0.74,
+          color: 'rgba(226, 243, 255, 0.82)',
+        });
+      }
+      for (let i = 0; i < (isPlayerHit ? 7 : 5); i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 30 + Math.random() * 75;
+        particles.push({
+          kind: 'flake',
+          x,
+          y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 12,
+          size: 2.8 + Math.random() * 2.2,
+          rot: Math.random() * Math.PI,
+          vrot: (Math.random() - 0.5) * 5,
+          life: 0.55 + Math.random() * 0.4,
+          maxLife: 0.95,
+          color: '#eef8ff',
+        });
+      }
+    }
+
+    function spawnTrailPuff(orn) {
+      // Saugome trumpą riedėjimo pozicijų seką vientisam sniego lavinos šleifui
+      if (!orn.trail) orn.trail = [];
+      orn.trail.push({ x: orn.x, y: orn.y });
+      if (orn.trail.length > 11) {
+        orn.trail.shift();
+      }
+
+      // Minkšti sniego gūsiai už žaisliuko
+      for (let k = 0; k < 2; k++) {
+        particles.push({
+          kind: 'snow',
+          x: orn.x + (Math.random() - 0.5) * orn.r * 1.05,
+          y: orn.y - orn.r * 0.3 + (Math.random() - 0.5) * 10,
+          vx: -orn.vx * 0.16 + (Math.random() - 0.5) * 28,
+          vy: -orn.vy * 0.18 - 10 + (Math.random() - 0.5) * 12,
+          size: 4.5 + Math.random() * 5.2,
+          life: 0.34 + Math.random() * 0.24,
+          maxLife: 0.58,
+          color: k === 0 ? 'rgba(218, 239, 255, 0.58)' : 'rgba(238, 248, 255, 0.42)',
+        });
+      }
+
+      // Periodiškai atskriejančios smulkios snaigės iš lavinos šleifo
+      if (Math.random() < 0.58) {
+        particles.push({
+          kind: 'flake',
+          x: orn.x + (Math.random() - 0.5) * orn.r * 1.3,
+          y: orn.y - orn.r * 0.2,
+          vx: -orn.vx * 0.2 + (Math.random() - 0.5) * 42,
+          vy: -orn.vy * 0.12 - 14 - Math.random() * 14,
+          size: 2.3 + Math.random() * 2.0,
+          rot: Math.random() * Math.PI,
+          vrot: (Math.random() - 0.5) * 6,
+          life: 0.46 + Math.random() * 0.32,
+          maxLife: 0.78,
+          color: 'rgba(238, 248, 255, 0.9)',
+        });
+      }
+    }
+
+    function playClink(context, volume = 0.045) {
+      if (context.game && context.game.audio && typeof context.game.audio.playTone === 'function') {
+        context.game.audio.playTone(980 + Math.random() * 320, 0.09, 'sine', volume, 0);
+        context.game.audio.playTone(620 + Math.random() * 180, 0.12, 'triangle', volume * 0.8, 0.03);
+      }
+    }
+
+    function queueWave(cfg, player) {
+      const b = cfg.bounds;
+      const minCount = cfg.waveCountMin || 2;
+      const maxCount = cfg.waveCountMax || 3;
+      const count = minCount + Math.floor(Math.random() * (maxCount - minCount + 1));
+      const minSpace = cfg.minLaneSpacing || 185;
+      const padX = (cfg.radiusMax || 27) + 28;
+      const spawnY = b.y + 34;
+      const safeDist = cfg.safeSpawnPlayerDist || 165;
+      const dur = cfg.telegraphDuration || 0.65;
+
+      const chosenX = [];
+      for (let n = 0; n < count; n++) {
+        let placed = null;
+        for (let attempt = 0; attempt < 24; attempt++) {
+          const cx = b.x + padX + Math.random() * Math.max(40, b.w - padX * 2);
+          const tooCloseToOther = chosenX.some((ox) => Math.abs(ox - cx) < minSpace);
+          if (tooCloseToOther) continue;
+          if (Math.hypot(player.x - cx, player.y - spawnY) < safeDist) continue;
+          placed = cx;
+          break;
+        }
+        if (placed !== null) {
+          chosenX.push(placed);
+          const r = (cfg.radiusMin || 23) + Math.random() * ((cfg.radiusMax || 27) - (cfg.radiusMin || 23));
+          const palette = PALETTE[Math.floor(Math.random() * PALETTE.length)];
+          telegraphs.push({
+            x: placed,
+            y: spawnY,
+            r,
+            timer: dur,
+            duration: dur,
+            palette,
+          });
+        }
+      }
+    }
+
+    function bounceOffCircle(orn, cx, cy, cr, restitution) {
+      const dx = orn.x - cx;
+      const dy = orn.y - cy;
+      const dist = Math.hypot(dx, dy);
+      const minDist = orn.r + cr;
+      if (dist >= minDist) return false;
+
+      const nx = dist > 0.001 ? dx / dist : (Math.random() < 0.5 ? -1 : 1);
+      const ny = dist > 0.001 ? dy / dist : -1;
+      // Išstumiame žaisliuką už kliūties ribos
+      orn.x = cx + nx * (minDist + 2);
+      orn.y = cy + ny * (minDist + 2);
+
+      const dot = orn.vx * nx + orn.vy * ny;
+      if (dot < 0) {
+        orn.vx -= (1 + restitution) * dot * nx;
+        orn.vy -= (1 + restitution) * dot * ny;
+      }
+
+      // Jei pataikė beveik tiesiai į viršų – pastumiame į šoną, kad nešokinėtų vietoje
+      if (Math.abs(nx) < 0.28) {
+        const side = nx >= 0 ? 1 : -1;
+        orn.vx += side * (62 + Math.random() * 28);
+      } else {
+        orn.vx += (nx >= 0 ? 1 : -1) * 28;
+      }
+
+      // Užtikriname, kad žaisliukas toliau riedėtų žemyn šlaitu
+      if (orn.vy < 45) {
+        orn.vy = 55 + Math.random() * 25;
+      }
+      orn.bounceCount += 1;
+      return true;
+    }
+
+    function bounceOffRect(orn, rect, restitution) {
+      const closestX = Math.max(rect.x, Math.min(orn.x, rect.x + rect.w));
+      const closestY = Math.max(rect.y, Math.min(orn.y, rect.y + rect.h));
+      const dx = orn.x - closestX;
+      const dy = orn.y - closestY;
+      const dist = Math.hypot(dx, dy);
+      if (dist >= orn.r) return false;
+
+      const nx = dist > 0.001 ? dx / dist : 0;
+      const ny = dist > 0.001 ? dy / dist : -1;
+      orn.x = closestX + nx * (orn.r + 2);
+      orn.y = closestY + ny * (orn.r + 2);
+
+      const dot = orn.vx * nx + orn.vy * ny;
+      if (dot < 0) {
+        orn.vx -= (1 + restitution) * dot * nx;
+        orn.vy -= (1 + restitution) * dot * ny;
+      }
+      if (Math.abs(orn.vx) < 40) {
+        orn.vx += (Math.random() < 0.5 ? -1 : 1) * 65;
+      }
+      orn.bounceCount += 1;
+      return true;
+    }
+
+    function bounceOffEllipse(orn, ex, ey, rx, ry, restitution) {
+      // Švelnus atšokimas nuo klampių sniego pusnių elipsės
+      const effRx = rx + orn.r * 0.65;
+      const effRy = ry + orn.r * 0.65;
+      const nx = (orn.x - ex) / effRx;
+      const ny = (orn.y - ey) / effRy;
+      const d2 = nx * nx + ny * ny;
+      if (d2 >= 1) return false;
+
+      const len = Math.hypot(nx, ny) || 1;
+      const ux = nx / len;
+      const uy = ny / len;
+      orn.x = ex + ux * (effRx + 2);
+      orn.y = ey + uy * (effRy + 2);
+
+      const dot = orn.vx * ux + orn.vy * uy;
+      if (dot < 0) {
+        orn.vx -= (1 + restitution * 0.75) * dot * ux;
+        orn.vy -= (1 + restitution * 0.75) * dot * uy;
+      }
+      orn.vx += (ux >= 0 ? 1 : -1) * 35;
+      orn.bounceCount += 1;
+      return true;
+    }
+
+    return {
+      id: 'grinch-17-ornament-avalanche',
+      day: 18,
+      name: 'Žaisliukų lavina',
+      shortDescription:
+        'ŠV miško šlaite bangomis rieda dideli eglutės žaisliukai; atšoka nuo kliūčių, pataikę atima 1 snaigę.',
+      enabled: true,
+
+      init(context) {
+        const cfg = context && context.config ? context.config.ORNAMENT_AVALANCHE : null;
+        clearAll();
+        waveTimer = (cfg && cfg.initialDelay) || 0.75;
+        wasNearZone = false;
+        enteredToastCooldown = 0;
+      },
+
+      reset(context) {
+        const cfg = context && context.config ? context.config.ORNAMENT_AVALANCHE : null;
+        clearAll();
+        waveTimer = (cfg && cfg.initialDelay) || 0.75;
+        wasNearZone = false;
+      },
+
+      onDisable() {
+        clearAll();
+        wasNearZone = false;
+      },
+
+      getStatusLabel(context) {
+        const cfg = context && context.config ? context.config.ORNAMENT_AVALANCHE : null;
+        if (!cfg || !cfg.bounds || !context.player) return null;
+        if (isPlayerInBounds(context.player, cfg.bounds, 0)) {
+          return 'Žaisliukų lavinos šlaitas';
+        }
+        return null;
+      },
+
+      update(dt, context) {
+        const cfg = context.config.ORNAMENT_AVALANCHE;
+        if (!cfg || !cfg.bounds) return;
+        const b = cfg.bounds;
+        const player = context.player;
+
+        if (enteredToastCooldown > 0) {
+          enteredToastCooldown = Math.max(0, enteredToastCooldown - dt);
+        }
+
+        // 1. Dalelių ir sudužimo blyksnių atnaujinimas
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.life -= dt;
+          if (p.life <= 0) {
+            particles.splice(i, 1);
+            continue;
+          }
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          if (p.kind === 'shard') {
+            p.vy += 140 * dt;
+            p.vx *= 0.96;
+            p.rot += p.vrot * dt;
+          } else if (p.kind === 'spark') {
+            p.vy += 90 * dt;
+            p.vx *= 0.91;
+          } else if (p.kind === 'flake') {
+            p.vx *= 0.95;
+            p.vy *= 0.95;
+            p.rot += p.vrot * dt;
+          } else {
+            p.vx *= 0.92;
+            p.vy *= 0.92;
+          }
+        }
+        for (let i = flashes.length - 1; i >= 0; i--) {
+          flashes[i].life -= dt;
+          if (flashes[i].life <= 0) {
+            flashes.splice(i, 1);
+          }
+        }
+
+        const nearZone = isPlayerInBounds(player, b, cfg.activationMargin || 280);
+        const insideZone = isPlayerInBounds(player, b, 0);
+
+        if (insideZone && enteredToastCooldown <= 0) {
+          enteredToastCooldown = 18;
+          context.showToast('Atsargiai! Šiaurės vakarų šlaite rieda Grinčo žaisliukų lavina!', 'warning');
+        }
+        if (nearZone && !wasNearZone) {
+          waveTimer = Math.min(waveTimer, cfg.initialDelay || 0.75);
+        }
+        wasNearZone = nearZone;
+
+        // 2. Bangų paleidimas (tik kai veikėjas arti lavinos šlaito)
+        if (nearZone) {
+          waveTimer -= dt;
+          if (waveTimer <= 0) {
+            queueWave(cfg, player);
+            const minI = cfg.waveIntervalMin || 3.1;
+            const maxI = cfg.waveIntervalMax || 4.1;
+            waveTimer = minI + Math.random() * (maxI - minI);
+          }
+        }
+
+        // 3. Įspėjamieji sniego gūsiai -> virsta riedančiais žaisliukais
+        for (let i = telegraphs.length - 1; i >= 0; i--) {
+          const tg = telegraphs[i];
+          tg.timer -= dt;
+          if (tg.timer <= 0) {
+            telegraphs.splice(i, 1);
+            const minVy = cfg.initialSpeedYMin || 120;
+            const maxVy = cfg.initialSpeedYMax || 165;
+            ornaments.push({
+              x: tg.x,
+              y: tg.y,
+              r: tg.r,
+              vx: (Math.random() - 0.5) * 64,
+              vy: minVy + Math.random() * (maxVy - minVy),
+              rot: Math.random() * Math.PI * 2,
+              trail: [{ x: tg.x, y: tg.y }],
+              trailTimer: 0,
+              bounceCount: 0,
+              stuckTimer: 0,
+              age: 0,
+              palette: tg.palette,
+            });
+          }
+        }
+
+        // 4. Riedančių žaisliukų fizika, atšokimai ir sudužimas
+        const gravityY = cfg.gravityY || 160;
+        const maxVy = cfg.maxSpeedY || 265;
+        const restitution = cfg.bounceRestitution || 0.85;
+        const maxBounces = cfg.maxBounces || 7;
+        const maxAge = cfg.maxAge || 9.5;
+        const obstacles = context.config.OBSTACLES || [];
+        const drifts = context.config.SNOWDRIFTS || [];
+
+        for (let i = ornaments.length - 1; i >= 0; i--) {
+          const orn = ornaments[i];
+          const prevX = orn.x;
+          const prevY = orn.y;
+
+          orn.age += dt;
+          orn.vy = Math.min(maxVy, orn.vy + gravityY * dt);
+          orn.x += orn.vx * dt;
+          orn.y += orn.vy * dt;
+
+          const speed = Math.hypot(orn.vx, orn.vy);
+          orn.rot += (speed * dt) / Math.max(12, orn.r) * (orn.vx >= 0 ? 1 : -1);
+
+          // Sniego pėdsakas ir lavinos šleifas
+          orn.trailTimer -= dt;
+          if (orn.trailTimer <= 0) {
+            orn.trailTimer = 0.032;
+            spawnTrailPuff(orn);
+          }
+
+          // Šoninės šlaito ribos (atšoka į vidų)
+          if (orn.x - orn.r < b.x) {
+            orn.x = b.x + orn.r + 1;
+            orn.vx = Math.abs(orn.vx) * restitution + 24;
+            orn.bounceCount += 1;
+          } else if (orn.x + orn.r > b.x + b.w) {
+            orn.x = b.x + b.w - orn.r - 1;
+            orn.vx = -Math.abs(orn.vx) * restitution - 24;
+            orn.bounceCount += 1;
+          }
+
+          // Viršutinė riba
+          if (orn.y - orn.r < b.y) {
+            orn.y = b.y + orn.r + 1;
+            orn.vy = Math.max(85, Math.abs(orn.vy) * restitution);
+          }
+
+          // Kliūtys (medžiai, uolos, stačiakampiai)
+          for (const o of obstacles) {
+            if (o.shape === 'circle') {
+              bounceOffCircle(orn, o.x, o.y, o.r, restitution);
+            } else if (o.shape === 'rect') {
+              bounceOffRect(orn, o, restitution);
+            }
+          }
+
+          // Klampios pusnys (jei patektų į zoną)
+          for (const d of drifts) {
+            bounceOffEllipse(orn, d.x, d.y, d.rx, d.ry, restitution);
+          }
+
+          // Apsauga nuo įstrigimo vietoje
+          const moved = Math.hypot(orn.x - prevX, orn.y - prevY);
+          if (moved < 24 * dt) {
+            orn.stuckTimer += dt;
+          } else {
+            orn.stuckTimer = 0;
+          }
+
+          // Sudūžta ties apatine šlaito riba arba per ilgai riedėjęs / įstrigęs
+          if (orn.y + orn.r >= b.y + b.h || orn.bounceCount >= maxBounces || orn.stuckTimer >= 1.05 || orn.age >= maxAge) {
+            spawnShatter(orn.x, Math.min(orn.y, b.y + b.h - 4), orn.palette, false);
+            if (nearZone) {
+              playClink(context, 0.028);
+              if (insideZone) triggerLightShake(context, 0.10);
+            }
+            ornaments.splice(i, 1);
+            continue;
+          }
+
+          // Susidūrimas su veikėju
+          const hitDist = Math.hypot(player.x - orn.x, player.y - orn.y);
+          if (hitDist <= orn.r + player.radius * 0.82) {
+            spawnShatter(orn.x, orn.y, orn.palette, true);
+            playClink(context, 0.065);
+            triggerLightShake(context, 0.24);
+            ornaments.splice(i, 1);
+            const livesBefore = context.lives;
+            const hit = context.damagePlayer(1, 'Žaisliukų lavina');
+            if (hit && livesBefore <= 1) {
+              return;
+            }
+          }
+        }
+      },
+
+      renderUnderPlayer(ctx, context) {
+        const cfg = context.config.ORNAMENT_AVALANCHE;
+        if (!cfg || !cfg.bounds) return;
+        const b = cfg.bounds;
+        const t = context.game ? context.game.elapsedVisualTime : 0;
+
+        ctx.save();
+
+        // 1. Šaltesnis, tamsesnis šlaito koridorius su minkštesniais kraštais (be aštraus punktyrinio kvadrato)
+        const baseGrad = ctx.createLinearGradient(b.x, b.y, b.x, b.y + b.h);
+        baseGrad.addColorStop(0.0, 'rgba(9, 24, 38, 0.72)');
+        baseGrad.addColorStop(0.22, 'rgba(13, 35, 54, 0.56)');
+        baseGrad.addColorStop(0.76, 'rgba(14, 36, 52, 0.34)');
+        baseGrad.addColorStop(1.0, 'rgba(18, 38, 46, 0.0)');
+        ctx.fillStyle = baseGrad;
+        ctx.beginPath();
+        ctx.roundRect(b.x + 12, b.y, b.w - 24, b.h + 18, 56);
+        ctx.fill();
+
+        // Įstrižos šviesaus šerkšno / sniego juostos šlaito viduje (apkarpytos minkštame koridoriuje)
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(b.x + 24, b.y + 18, b.w - 48, b.h - 20, 48);
+        ctx.clip();
+
+        // Giluminis ledinis atspindys koridoriaus centre
+        const centerSheen = ctx.createLinearGradient(b.x, b.y, b.x + b.w, b.y);
+        centerSheen.addColorStop(0, 'rgba(140, 198, 238, 0)');
+        centerSheen.addColorStop(0.22, 'rgba(165, 218, 252, 0.08)');
+        centerSheen.addColorStop(0.5, 'rgba(195, 235, 255, 0.14)');
+        centerSheen.addColorStop(0.78, 'rgba(165, 218, 252, 0.08)');
+        centerSheen.addColorStop(1, 'rgba(140, 198, 238, 0)');
+        ctx.fillStyle = centerSheen;
+        ctx.fillRect(b.x, b.y, b.w, b.h);
+
+        // Lėtai žemyn slenkančios įstrižos sniego juostos (stiprina nuolydžio iliuziją 2D plokštumoje)
+        const bandSpacing = 128;
+        const driftOffset = (t * 30) % bandSpacing;
+        ctx.lineCap = 'round';
+        for (let y = b.y - bandSpacing; y < b.y + b.h + bandSpacing; y += bandSpacing) {
+          const yy = y + driftOffset;
+          const depthAlpha = Math.max(0.03, Math.min(0.16, 1 - (yy - b.y) / (b.h * 1.15)) * 0.18);
+
+          // Plati minkšta įstriža sniego juosta
+          ctx.strokeStyle = `rgba(210, 238, 255, ${depthAlpha.toFixed(3)})`;
+          ctx.lineWidth = 24;
+          ctx.beginPath();
+          ctx.moveTo(b.x - 40, yy - 55);
+          ctx.lineTo(b.x + b.w + 40, yy + 75);
+          ctx.stroke();
+
+          // Plonesnė ryškesnė vėjo nugludinto sniego gija
+          ctx.strokeStyle = `rgba(235, 248, 255, ${(depthAlpha * 0.9).toFixed(3)})`;
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(b.x - 20, yy - 48);
+          ctx.lineTo(b.x + b.w + 20, yy + 82);
+          ctx.stroke();
+        }
+
+        // Subtilios tamsesnės uolų/šlaito reljefo šešėlių linijos po įstrižomis juostomis
+        ctx.strokeStyle = 'rgba(5, 14, 24, 0.22)';
+        ctx.lineWidth = 10;
+        for (let y = b.y + 40; y < b.y + b.h - 40; y += 210) {
+          ctx.beginPath();
+          ctx.moveTo(b.x + 10, y);
+          ctx.quadraticCurveTo(b.x + b.w * 0.5, y + 36, b.x + b.w - 10, y - 8);
+          ctx.stroke();
+        }
+
+        // Minkštas šoninių kraštų suliejimas su miško fonu
+        const leftFade = ctx.createLinearGradient(b.x, b.y, b.x + 130, b.y);
+        leftFade.addColorStop(0, 'rgba(18, 38, 46, 0.92)');
+        leftFade.addColorStop(0.55, 'rgba(18, 38, 46, 0.42)');
+        leftFade.addColorStop(1, 'rgba(18, 38, 46, 0)');
+        ctx.fillStyle = leftFade;
+        ctx.fillRect(b.x, b.y, 130, b.h);
+
+        const rightFade = ctx.createLinearGradient(b.x + b.w, b.y, b.x + b.w - 130, b.y);
+        rightFade.addColorStop(0, 'rgba(18, 38, 46, 0.92)');
+        rightFade.addColorStop(0.55, 'rgba(18, 38, 46, 0.42)');
+        rightFade.addColorStop(1, 'rgba(18, 38, 46, 0)');
+        ctx.fillStyle = rightFade;
+        ctx.fillRect(b.x + b.w - 130, b.y, 130, b.h);
+
+        ctx.restore();
+
+        // 2. Aiški viršutinė šlaito / skardžio riedėjimo riba (iš kur krenta lavina)
+        ctx.save();
+        // Tamsus skardžio šešėlis po viršutine sniego briauna
+        const cliffShadow = ctx.createLinearGradient(b.x, b.y + 18, b.x, b.y + 78);
+        cliffShadow.addColorStop(0, 'rgba(4, 12, 22, 0.68)');
+        cliffShadow.addColorStop(0.55, 'rgba(7, 19, 32, 0.28)');
+        cliffShadow.addColorStop(1, 'rgba(7, 19, 32, 0)');
+        ctx.fillStyle = cliffShadow;
+        ctx.beginPath();
+        ctx.roundRect(b.x + 26, b.y + 18, b.w - 52, 60, 20);
+        ctx.fill();
+
+        // Sluoksniuotos apsnigtos briaunos bangos viršuje
+        ctx.fillStyle = '#c9e4f8';
+        ctx.beginPath();
+        ctx.moveTo(b.x + 32, b.y + 6);
+        ctx.lineTo(b.x + b.w - 32, b.y + 6);
+        ctx.lineTo(b.x + b.w - 22, b.y + 30);
+        const ridgeSteps = 12;
+        for (let i = ridgeSteps; i >= 0; i--) {
+          const rx = b.x + 22 + ((b.w - 44) * i) / ridgeSteps;
+          const ry = b.y + 28 + Math.sin(i * 1.45) * 8 + (i % 2 === 0 ? 5 : -2);
+          ctx.lineTo(rx, ry);
+        }
+        ctx.closePath();
+        ctx.fill();
+
+        // Ryškus viršutinis šerkšno kraštelis
+        ctx.strokeStyle = 'rgba(242, 250, 255, 0.85)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        for (let i = 0; i <= ridgeSteps; i++) {
+          const rx = b.x + 28 + ((b.w - 56) * i) / ridgeSteps;
+          const ry = b.y + 24 + Math.sin(i * 1.45) * 6;
+          if (i === 0) ctx.moveTo(rx, ry);
+          else ctx.lineTo(rx, ry);
+        }
+        ctx.stroke();
+        ctx.restore();
+
+        // 3. Minkšta apatinė sniego pylimėlio riba (kur žaisliukai sudūžta)
+        ctx.save();
+        const bankY = b.y + b.h;
+        const bankGrad = ctx.createLinearGradient(b.x, bankY - 26, b.x, bankY + 14);
+        bankGrad.addColorStop(0, 'rgba(205, 232, 250, 0)');
+        bankGrad.addColorStop(0.55, 'rgba(205, 232, 250, 0.24)');
+        bankGrad.addColorStop(1, 'rgba(205, 232, 250, 0)');
+        ctx.fillStyle = bankGrad;
+        ctx.beginPath();
+        ctx.ellipse(b.x + b.w / 2, bankY - 4, b.w * 0.44, 18, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // 4. Įspėjamieji sniego gūsiai ties viršutine briauna prieš pasirodant žaisliukams
+        for (const tg of telegraphs) {
+          const prog = 1 - tg.timer / tg.duration;
+          ctx.save();
+          ctx.translate(tg.x, tg.y);
+
+          // Plėtimasis sniego kamuolio debesėlis
+          const puffGrad = ctx.createRadialGradient(0, 0, 3, 0, 0, 14 + prog * tg.r * 1.15);
+          puffGrad.addColorStop(0, `rgba(245, 252, 255, ${(0.5 + prog * 0.45).toFixed(2)})`);
+          puffGrad.addColorStop(0.6, `rgba(195, 230, 255, ${(0.28 + prog * 0.32).toFixed(2)})`);
+          puffGrad.addColorStop(1, 'rgba(195, 230, 255, 0)');
+          ctx.fillStyle = puffGrad;
+          ctx.beginPath();
+          ctx.arc(0, 0, 14 + prog * tg.r * 1.15, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Subtili žemyn šaunanti sniego/šviesos krypties gija
+          ctx.strokeStyle = tg.palette.stripe;
+          ctx.globalAlpha = 0.42 + prog * 0.52;
+          ctx.lineWidth = 2.4;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(0, 8);
+          ctx.lineTo(0, 26 + prog * 24);
+          ctx.moveTo(-6, 19 + prog * 24);
+          ctx.lineTo(0, 26 + prog * 24);
+          ctx.lineTo(6, 19 + prog * 24);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        ctx.restore();
+      },
+
+      renderOverPlayer(ctx) {
+        // 1. Trumpas sniego lavinos šleifas (vientisa siaurėjanti pūgos uodega) už kiekvieno riedančio žaisliuko
+        for (const orn of ornaments) {
+          const trail = orn.trail;
+          if (!trail || trail.length < 2) continue;
+          ctx.save();
+          for (let i = 0; i < trail.length; i++) {
+            const frac = (i + 1) / trail.length; // 0 (galas) -> 1 (prie žaisliuko)
+            const pt = trail[i];
+            const rad = orn.r * (0.24 + frac * 0.72);
+            const alpha = frac * frac * 0.28;
+            ctx.fillStyle = `rgba(222, 241, 255, ${alpha.toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y + 4, rad, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        // 2. Dideli riedantys eglutės žaisliukai su kontaktiniais šešėliais
+        for (const orn of ornaments) {
+          const pal = orn.palette;
+          const hop = Math.abs(Math.sin(orn.rot * 1.4)) * 2.8;
+          ctx.save();
+          ctx.translate(orn.x, orn.y);
+
+          // Dvisluoksnis kontaktinis šešėlis (gylio ir atotrūkio nuo sniego iliuzija)
+          ctx.fillStyle = 'rgba(4, 10, 18, 0.28)';
+          ctx.beginPath();
+          ctx.ellipse(5, orn.r * 0.74 + hop * 0.5, orn.r * 1.04, orn.r * 0.46, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = 'rgba(2, 7, 14, 0.54)';
+          ctx.beginPath();
+          ctx.ellipse(2, orn.r * 0.68, orn.r * (0.72 - hop * 0.03), orn.r * (0.3 - hop * 0.015), 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Pats žaisliukas šiek tiek pašoka riedėdamas per nelygų sniegą
+          ctx.translate(0, -hop);
+
+          // Stiklinio žaisliuko rutulys
+          const sphereGrad = ctx.createRadialGradient(-orn.r * 0.34, -orn.r * 0.34, orn.r * 0.12, 0, 0, orn.r);
+          sphereGrad.addColorStop(0, pal.highlight);
+          sphereGrad.addColorStop(0.42, pal.base);
+          sphereGrad.addColorStop(0.88, pal.dark);
+          sphereGrad.addColorStop(1, '#09111a');
+          ctx.fillStyle = sphereGrad;
+          ctx.beginPath();
+          ctx.arc(0, 0, orn.r, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Besisukanti šventinė juostelė
+          ctx.save();
+          ctx.rotate(orn.rot);
+          ctx.beginPath();
+          ctx.arc(0, 0, orn.r - 1, 0, Math.PI * 2);
+          ctx.clip();
+
+          ctx.strokeStyle = pal.stripe;
+          ctx.globalAlpha = 0.78;
+          ctx.lineWidth = 4.2;
+          ctx.beginPath();
+          ctx.moveTo(-orn.r, 0);
+          ctx.lineTo(orn.r, 0);
+          ctx.stroke();
+
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.38)';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([4, 5]);
+          ctx.beginPath();
+          ctx.moveTo(-orn.r, -6.5);
+          ctx.lineTo(orn.r, -6.5);
+          ctx.moveTo(-orn.r, 6.5);
+          ctx.lineTo(orn.r, 6.5);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // Prilipęs sniego šerkšnas ant riedančio žaisliuko
+          ctx.fillStyle = 'rgba(232, 246, 255, 0.28)';
+          ctx.beginPath();
+          ctx.arc(orn.r * 0.32, orn.r * 0.28, orn.r * 0.42, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+
+          // Viršutinis auksinis žaisliuko laikiklis
+          ctx.save();
+          ctx.rotate(orn.rot);
+          ctx.fillStyle = '#e8c05a';
+          ctx.strokeStyle = '#6b4d0e';
+          ctx.lineWidth = 1.4;
+          ctx.fillRect(-5, -orn.r - 3.5, 10, 5.5);
+          ctx.strokeRect(-5, -orn.r - 3.5, 10, 5.5);
+          ctx.restore();
+
+          // Šaltas šviesos atspindys iš apačios (nuo sniego) ir stiklo blizgesys viršuje
+          ctx.strokeStyle = 'rgba(210, 238, 255, 0.36)';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(0, 0, orn.r, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+          ctx.beginPath();
+          ctx.ellipse(-orn.r * 0.36, -orn.r * 0.38, orn.r * 0.3, orn.r * 0.14, -0.65, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.restore();
+        }
+
+        // 3. Sudužimo blyksniai (ryškus baltas branduolys + besiplečiantis žiedas)
+        for (const fl of flashes) {
+          const prog = 1 - fl.life / fl.maxLife;
+          const alpha = Math.max(0, 1 - prog);
+          const curR = fl.maxR * (0.28 + prog * 0.72);
+          ctx.save();
+          ctx.translate(fl.x, fl.y);
+
+          const burstGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, curR);
+          burstGrad.addColorStop(0, `rgba(255, 255, 255, ${(alpha * 0.92).toFixed(2)})`);
+          burstGrad.addColorStop(0.45, fl.color);
+          burstGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+          ctx.globalAlpha = alpha * 0.78;
+          ctx.fillStyle = burstGrad;
+          ctx.beginPath();
+          ctx.arc(0, 0, curR, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.globalAlpha = alpha * 0.85;
+          ctx.strokeStyle = fl.ringColor;
+          ctx.lineWidth = 2.8 * (1 - prog * 0.6);
+          ctx.beginPath();
+          ctx.arc(0, 0, curR * 0.92, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 4. Sniego pėdsakai, 6-kampės snaigės, kibirkštys ir spalvotos sudužusio stiklo šukės
+        for (const p of particles) {
+          const alpha = Math.max(0, p.life / p.maxLife);
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.translate(p.x, p.y);
+          if (p.kind === 'shard') {
+            ctx.rotate(p.rot);
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.moveTo(0, -p.size);
+            ctx.lineTo(p.size * 0.8, p.size * 0.75);
+            ctx.lineTo(-p.size * 0.7, p.size * 0.45);
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+            ctx.lineWidth = 0.8;
+            ctx.stroke();
+          } else if (p.kind === 'spark') {
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(0, 0, p.size, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (p.kind === 'flake') {
+            ctx.rotate(p.rot);
+            ctx.strokeStyle = p.color;
+            ctx.lineWidth = 1.1;
+            const s = p.size;
+            ctx.beginPath();
+            for (let a = 0; a < 3; a++) {
+              const ang = (Math.PI * a) / 3;
+              ctx.moveTo(Math.cos(ang) * -s, Math.sin(ang) * -s);
+              ctx.lineTo(Math.cos(ang) * s, Math.sin(ang) * s);
+            }
+            ctx.stroke();
+          } else {
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(0, 0, p.size, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+      },
+    };
+  }
+
+  /**
    * Užregistruoja visus šiuo metu įgyvendintus Grinčo trukdžius.
    * Kiekvienas naujas trukdis pridedamas čia vienu `manager.register(...)` skambučiu.
    */
@@ -6274,6 +7157,7 @@
     manager.register(createGrinchLaughSabotage());
     manager.register(createEnchantedTreesSabotage());
     manager.register(createHeavyGiftSabotage());
+    manager.register(createOrnamentAvalancheSabotage());
   }
 
   StolenStar.SabotageManager = SabotageManager;

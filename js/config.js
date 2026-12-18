@@ -667,6 +667,29 @@
       ],
     },
 
+    // 17 trukdis – Žaisliukų lavina (atskira šiaurės vakarų miško šlaito kišenė su #3 šuke; toli nuo 15 ir 16 trukdžių)
+    ORNAMENT_AVALANCHE: {
+      bounds: { x: 60, y: 40, w: 600, h: 660 }, // Praplėtus 1.5× -> X: 90..990, Y: 60..1050 (apima #3 šukę 765, 698)
+      activationMargin: 280, // Bangos paleidžiamos tik kai veikėjas priartėja prie šlaito
+      initialDelay: 0.75, // Pirmoji banga priartėjus (s)
+      waveIntervalMin: 3.1, // Minimalus tarpas tarp bangų (s)
+      waveIntervalMax: 4.1, // Maksimalus tarpas tarp bangų (s)
+      telegraphDuration: 0.65, // Įspėjamųjų sniego gūsių trukmė viršutinėje šlaito briaunoje (s)
+      waveCountMin: 2, // Minimalus žaisliukų skaičius bangoje
+      waveCountMax: 3, // Maksimalus žaisliukų skaičius bangoje
+      minLaneSpacing: 185, // Minimalus horizontalus tarpas tarp tos pačios bangos žaisliukų (visada lieka prasilenkimo tarpas)
+      radiusMin: 23,
+      radiusMax: 27,
+      initialSpeedYMin: 120,
+      initialSpeedYMax: 165,
+      gravityY: 160,
+      maxSpeedY: 265,
+      bounceRestitution: 0.85,
+      maxBounces: 7,
+      maxAge: 9.5,
+      safeSpawnPlayerDist: 165, // Neatsiranda tiesiai ant žaidėjo
+    },
+
     // 5 šiaurės zonos pagal GAME_SPEC.md (praplėsta erdvė 3300×2200)
     ZONES: [
       {
@@ -1189,6 +1212,11 @@
       }
       if (cfg.HEAVY_GIFT.pickup) scalePoint(cfg.HEAVY_GIFT.pickup);
       if (cfg.HEAVY_GIFT.delivery) scalePoint(cfg.HEAVY_GIFT.delivery);
+    }
+
+    // 17. Žaisliukų lavina
+    if (cfg.ORNAMENT_AVALANCHE) {
+      scaleRect(cfg.ORNAMENT_AVALANCHE.bounds);
     }
 
     // Zonos, reljefas, kontroliniai taškai, kliūtys ir šukės
