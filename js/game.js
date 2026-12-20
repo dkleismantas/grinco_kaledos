@@ -634,6 +634,7 @@
     startExpedition() {
       if (this.state !== GAME_STATE.START) return;
       this.state = GAME_STATE.PLAYING;
+      this.lastModalClosedTime = this.elapsedVisualTime;
       this.keys.clear();
       this.hideAllModals();
       if (document.activeElement && typeof document.activeElement.blur === 'function') {
@@ -705,6 +706,7 @@
       this.ui.modalPause.classList.remove('active');
       this.state = GAME_STATE.PLAYING;
       this.lastFrameTimestamp = 0;
+      this.lastModalClosedTime = this.elapsedVisualTime;
       this.keys.clear();
       this.audio.setMusicDucked(false);
       this.updateHud();
@@ -956,6 +958,7 @@
       this.keys.clear();
       if (this.state === GAME_STATE.RIDDLE) {
         this.state = GAME_STATE.PLAYING;
+        this.lastModalClosedTime = this.elapsedVisualTime;
         this.audio.setMusicDucked(false);
       }
       if (document.activeElement && typeof document.activeElement.blur === 'function') {
@@ -1189,6 +1192,7 @@
       }
 
       this.state = GAME_STATE.PLAYING;
+      this.lastModalClosedTime = this.elapsedVisualTime;
       this.updateHud();
     }
 
@@ -1670,16 +1674,16 @@
 
       this.renderZones(ctx);
       this.renderTerrainFeatures(ctx);
-      this.renderGrinchTracks(ctx);
 
       const sabotageContext = this.getSabotageContext();
+      this.sabotageManager.renderGround(ctx, sabotageContext);
+      this.renderGrinchTracks(ctx);
       this.sabotageManager.renderUnderPlayer(ctx, sabotageContext);
 
       this.renderCheckpoints(ctx);
       this.renderGifts(ctx);
       this.renderShards(ctx);
-      this.renderObstacles(ctx);
-      this.renderPlayer(ctx);
+      this.renderObstaclesAndEntities(ctx, sabotageContext);
 
       this.sabotageManager.renderOverPlayer(ctx, sabotageContext);
 
@@ -2074,9 +2078,47 @@
       }
     }
 
+    renderObstaclesAndEntities(ctx, sabotageContext) {
+      const sortables = [];
+      for (const obs of CONFIG.OBSTACLES) {
+        if (obs.kind === 'water_hole' || obs.kind === 'chasm_wall' || obs.kind === 'cave_wall' || obs.kind === 'rock_wall') {
+          this.renderSingleObstacle(ctx, obs);
+        } else {
+          const baseY = obs.shape === 'rect' ? obs.y + obs.h : obs.y;
+          sortables.push({
+            y: baseY,
+            draw: () => this.renderSingleObstacle(ctx, obs),
+          });
+        }
+      }
+
+      const extra = this.sabotageManager.collectRenderables(sabotageContext);
+      for (const item of extra) {
+        sortables.push({
+          y: item.y,
+          draw: () => item.draw(ctx),
+        });
+      }
+
+      sortables.push({
+        y: this.player.y,
+        draw: () => this.renderPlayer(ctx),
+      });
+
+      sortables.sort((a, b) => a.y - b.y);
+      for (const entry of sortables) {
+        entry.draw();
+      }
+    }
+
     renderObstacles(ctx) {
       for (const obs of CONFIG.OBSTACLES) {
-        ctx.save();
+        this.renderSingleObstacle(ctx, obs);
+      }
+    }
+
+    renderSingleObstacle(ctx, obs) {
+      ctx.save();
         if (obs.kind === 'workshop') {
           // Kalėdų Senelio dirbtuvės (top-down stogas su šiltu švytėjimu)
           ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
@@ -2188,8 +2230,7 @@
           ctx.lineWidth = 2.5;
           ctx.stroke();
         }
-        ctx.restore();
-      }
+      ctx.restore();
     }
 
     renderPlayer(ctx) {

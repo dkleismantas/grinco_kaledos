@@ -50,7 +50,7 @@
       { id: 'drift-yard-path', x: 1040, y: 1665, rx: 105, ry: 58, label: 'Kelias nuo dirbtuvių' },
       { id: 'drift-lake-road', x: 2020, y: 1675, rx: 108, ry: 56, label: 'Ežero kelias' },
       { id: 'drift-forest-trail', x: 520, y: 1215, rx: 92, ry: 56, label: 'Šiaurinis miško takas' },
-      { id: 'drift-bridge-approach', x: 910, y: 775, rx: 96, ry: 54, label: 'Takas link ledo tilto' },
+      { id: 'drift-bridge-approach', x: 865, y: 828, rx: 92, ry: 52, label: 'Takas link ledo tilto' },
       { id: 'drift-cave-pass', x: 2690, y: 1215, rx: 94, ry: 52, label: 'Snieguota perėja link olos' },
     ],
 
@@ -138,7 +138,7 @@
       { id: 'sign-workshop-crossroads', x: 665, y: 1660, label: 'Kelias nuo dirbtuvių' },
       { id: 'sign-lakeshore-road', x: 1270, y: 1650, label: 'Kelias prieš ežero pakrantę' },
       { id: 'sign-forest-bend', x: 665, y: 920, label: 'Eglių miško kelio posūkis' },
-      { id: 'sign-bridge-entry', x: 1290, y: 780, label: 'Kelias prieš ledo tiltą' },
+      { id: 'sign-bridge-entry', x: 1340, y: 780, label: 'Kelias prieš ledo tiltą' },
     ],
 
     // 5 trukdis – Užrakinti vartai ir 3 rakto dalys (Grinčo olos įėjimai atsidaro surinkus 3/3)
@@ -200,24 +200,20 @@
       safeReturnPos: { x: 1495, y: 1660 }, // Saugus krantas / pėdsakų pradžia prie ežero
     },
     THIN_ICE_TRACKS: [
-      // Pagrindinis pėdsakų takas: nuo ežero pakrantės per Šukę #2 iki šiaurinės perėjos link olos
+      // Vienas tolygus, su savimi nesipersidengiantis pėdsakų takas per visą ežerą:
+      // pakrantė (cp-lake) -> Šukė #2 -> II rakto dalis -> III rakto dalis -> pietinė olos perėja
       [
-        [1520, 1660],
-        [1790, 1680],
-        [2040, 1675],
-        [2285, 1625],
+        [1495, 1660],
+        [1790, 1675],
+        [2080, 1665],
+        [2285, 1635],
         [2540, 1685],
-        [2590, 1455],
-        [2690, 1265],
-      ],
-      // Rytinė atšaka: nuo Šukės #2 prie II ir III rakto dalių ir atgal į šiaurinį krantą
-      [
-        [2540, 1685],
-        [2760, 1765],
+        [2810, 1785],
         [2955, 1875],
-        [3025, 1640],
+        [3030, 1640],
         [2925, 1385],
-        [2800, 1265],
+        [2710, 1320],
+        [2690, 1265],
       ],
     ],
 
@@ -314,7 +310,7 @@
         orientation: 'vertical',
         shape: 'rect',
         jumpable: true,
-        x: 1035,
+        x: 955,
         y: 710,
         w: 34,
         h: 136,
@@ -522,7 +518,7 @@
       { id: 'gift-2', x: 1185, y: 1715, value: 25, color: '#4db886', ribbon: '#ffe27a' },
       { id: 'gift-3', x: 1410, y: 1565, value: 25, color: '#5b9ee6', ribbon: '#ffd966' },
       { id: 'gift-4', x: 465, y: 1110, value: 25, color: '#d96b96', ribbon: '#ffe27a' },
-      { id: 'gift-5', x: 960, y: 690, value: 25, color: '#e05353', ribbon: '#9fe4ff' },
+      { id: 'gift-5', x: 910, y: 690, value: 25, color: '#e05353', ribbon: '#9fe4ff' },
       { id: 'gift-6', x: 2690, y: 1320, value: 25, color: '#4db886', ribbon: '#ffd966' },
     ],
 
@@ -556,9 +552,10 @@
       safeCheckpointRadius: 85,
     },
 
-    // 15 trukdis – Užburtos eglutės (4 dekoruotos eglutės su lemputėmis užrakina kelią per mišką; atminties seka 2 -> 3 -> 4)
+    // 15 trukdis – Užburtos eglutės (po 4 dekoruotas eglutes abiejose užtvaros pusėse; įsijungia ta pusė, iš kurios ateina žaidėjas)
     ENCHANTED_TREES: {
-      clearingCenter: { x: 1142, y: 780 },
+      clearingCenter: { x: 1065, y: 780 }, // Vakarinė (miško) pusė
+      eastClearingCenter: { x: 1245, y: 780 }, // Rytinė (tilto / olos) pusė
       activateRadius: 195, // Priėjus prie proskynos eglutės pradeda mirksėti
       leaveResetRadius: 275, // Tolėliau pasitraukus ir grįžus, dabartinė seka parodoma iš naujo
       rearmDistance: 860, // Nutolus pakankamai toli (pvz., perėjus tiltą ar palikus mišką), užtvara vėl užsirakina
@@ -588,10 +585,10 @@
       barrier: {
         id: 'enchanted-forest-barrier',
         shape: 'rect',
-        x: 1218,
-        y: 420,
+        x: 1151, // Centras praplėtus 1.5× -> X: 1743
+        y: 0, // Nuo pat žemėlapio viršaus (neįmanoma apeiti iš viršaus)
         w: 22,
-        h: 710,
+        h: 1240, // Iki Y: 1860 (praplėtus 1.5×) – apatinės miško ribos
       },
       trees: [
         {
@@ -690,6 +687,28 @@
       safeSpawnPlayerDist: 165, // Neatsiranda tiesiai ant žaidėjo
     },
 
+    // 18 trukdis – Grinčo šuo (seka veikėjo pėdsakais; stovint vietoje artėja, pagriebia batą ir nubėga)
+    GRINCH_DOG: {
+      trailStepDist: 26, // Kas kiek px įrašomas veikėjo pėdsako taškas
+      maxTrailPoints: 64,
+      movingFollowDist: 270, // Atstumas, kurio laikosi šuo, kol veikėjas juda
+      followSpeedMoving: 138, // Šuns greitis sekant judantį veikėją (px/s)
+      followSpeedStillMin: 120, // Pradinis artėjimo greitis veikėjui sustojus (px/s)
+      followSpeedStillMax: 225, // Didžiausias artėjimo greitis ilgiau stovint (px/s)
+      maxStillPressureTime: 3.5, // Per kiek sekundžių stovint spaudimas pasiekia 100 %
+      stillThresholdSpeed: 12, // Mažesnis greitis laikomas stovėjimu vietoje
+      grabRadius: 32, // Atstumas, kuriame šuo pagriebia batą
+      bootlessMult: 0.68, // Lėtesnio ėjimo daugiklis be bato (derinamas multiplikatoriumi su dovanomis ir pusnimis)
+      fleeSpeed: 245, // Greitis, kuriuo šuo nubėga su batu (px/s)
+      fleeMinDist: 330, // Minimalus nuotolis, kur nubėga šuo su batu
+      fleeMaxDist: 470, // Maksimalus nuotolis, kur nubėga šuo su batu
+      recoverRadius: 44, // Atstumas, kuriame susigrąžinamas batas
+      postRecoverCooldown: 11.0, // Atokvėpis susigrąžinus batą (s)
+      postModalGrace: 1.6, // Atokvėpis uždarius bet kokį modalą ar išėjus iš eglučių zonos (s)
+      initialGrace: 3.5, // Pradinė ramybė ekspedicijos starte (s)
+      worldMargin: 125, // Saugus atstumas nuo žemėlapio ribų (fallback)
+    },
+
     // 5 šiaurės zonos pagal GAME_SPEC.md (praplėsta erdvė 3300×2200)
     ZONES: [
       {
@@ -756,8 +775,8 @@
 
     // Dekoratyvios reljefo detalės (neblokuoja judėjimo: ežero ledas, tiltas, takai)
     TERRAIN_FEATURES: [
-      // Sniego takas nuo dirbtuvių į ežerą ir mišką
-      { type: 'path', points: [[420, 1700], [830, 1675], [1335, 1655], [1920, 1680], [2540, 1685]] },
+      // Sniego takas nuo dirbtuvių iki ežero pakrantės ir į mišką
+      { type: 'path', points: [[420, 1700], [830, 1675], [1335, 1655], [1495, 1660]] },
       { type: 'path', points: [[420, 1700], [495, 1300], [665, 920], [990, 770], [1405, 780]] },
       // Užšalusio ežero ledo paviršius
       { type: 'ice_sheet', x: 1450, y: 1260, w: 1680, h: 780, radius: 70 },
@@ -791,7 +810,7 @@
         id: 'cp-forest',
         name: 'Eglių miško proskyna',
         zoneId: 'pine_forest',
-        x: 1145,
+        x: 1065,
         y: 780,
         isInitial: false,
       },
@@ -1175,12 +1194,13 @@
       scaleRect(cfg.GRINCH_LAUGH_SETTINGS.activeBounds);
     }
 
-    // 15. Užburtos eglutės (4 eglutės paliekamos patogiu atstumu viena nuo kitos aplink naują centrą)
+    // 15. Užburtos eglutės (po 4 eglutes vakarinėje ir rytinėje užtvaros pusėse)
     if (cfg.ENCHANTED_TREES) {
       const et = cfg.ENCHANTED_TREES;
       scalePoint(et.clearingCenter);
-      et.activateRadius = 235;
-      et.leaveResetRadius = 360;
+      if (et.eastClearingCenter) scalePoint(et.eastClearingCenter);
+      et.activateRadius = 215;
+      et.leaveResetRadius = 320;
       et.rearmDistance = sc(et.rearmDistance || 860);
       et.rearmEastX = sc(2160);
       et.rearmSouthY = sc(1320);
@@ -1192,16 +1212,29 @@
         et.barrier.h = sc(et.barrier.h);
       }
       const offsets = [
-        [-58, -115],
-        [58, -115],
-        [-58, 115],
-        [58, 115],
+        [-56, -115],
+        [56, -115],
+        [-56, 115],
+        [56, 115],
       ];
-      (et.trees || []).forEach((tr, i) => {
+      et.westTrees = (et.trees || []).map((tr, i) => {
         const off = offsets[i] || [0, 0];
-        tr.x = et.clearingCenter.x + off[0];
-        tr.y = et.clearingCenter.y + off[1];
+        return Object.assign({}, tr, {
+          x: et.clearingCenter.x + off[0],
+          y: et.clearingCenter.y + off[1],
+        });
       });
+      et.trees = et.westTrees;
+      if (et.eastClearingCenter) {
+        et.eastTrees = (et.westTrees || []).map((tr, i) => {
+          const off = offsets[i] || [0, 0];
+          return Object.assign({}, tr, {
+            id: `${tr.id}-east`,
+            x: et.eastClearingCenter.x + off[0],
+            y: et.eastClearingCenter.y + off[1],
+          });
+        });
+      }
     }
 
     // 16. Sunkėjanti dovana (visi maršrutai)
