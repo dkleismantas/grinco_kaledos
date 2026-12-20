@@ -24,7 +24,10 @@
         <div class="hud-group hud-timer-block">
           <div class="hud-timer-row">
             <span class="hud-label">Liko iki vidurnakčio</span>
-            <span class="hud-timer-value" id="hud-timer">15:00</span>
+            <div class="hud-timer-value-wrap">
+              <span class="hud-timer-value" id="hud-timer">15:00</span>
+              <span class="hud-timer-speed-badge" id="hud-timer-speed" hidden title="Užburtas laikrodis – laikas bėga 2× greičiau!">2×</span>
+            </div>
           </div>
           <div class="night-progress-wrap" aria-label="Nakties progreso juosta">
             <div class="night-progress-track">
@@ -226,6 +229,60 @@
               <p class="riddle-hint">
                 Pasirink atsakymą pele arba klavišais <kbd>1</kbd>–<kbd>4</kbd>. Norėdamas atsitraukti spausk <kbd>ESC</kbd>.
               </p>
+            </div>
+          </div>
+
+          <!-- ENCHANTED CLOCK JIGSAW PUZZLE MODAL (19 trukdis) -->
+          <div class="modal-overlay" id="modal-clock" role="dialog" aria-modal="true" aria-labelledby="clock-title">
+            <div class="modal-card clock-card">
+              <div class="story-card-header">
+                <div>
+                  <span class="story-badge clock-badge" id="clock-badge">🕰 Užburtas laikrodis • 1976 m. nuotrauka</span>
+                  <h2 class="story-title" id="clock-title">Pataisyk užburtą laikrodį</h2>
+                </div>
+                <span class="story-pause-pill" id="clock-status-pill">⏸ Laikas sustabdytas • 0/9</span>
+              </div>
+
+              <p class="clock-intro" id="clock-intro">
+                Laikrodžio mechanizme paslėpta sena 1976 m. nuotrauka. Nutempk (arba paspausk ir padėk) visas 9 dėlionės detales į jų vietas, kad nuimtum 2× laiko užkeikimą!
+              </p>
+
+              <!-- 3x3 JIGSAW WORKSPACE (nuotrauka lieka toje pačioje vietoje, šalia atsiranda istorija) -->
+              <div class="clock-puzzle-workspace" id="clock-puzzle-workspace">
+                <div class="clock-board-col">
+                  <div class="clock-section-label" id="clock-board-label">Laikrodžio rėmelis (3×3)</div>
+                  <div class="clock-board-frame" id="clock-board-frame">
+                    <div class="clock-board" id="clock-board" aria-label="3x3 dėlionės lenta"></div>
+                    <canvas
+                      id="clock-complete-canvas"
+                      class="clock-complete-canvas"
+                      width="288"
+                      height="288"
+                      hidden
+                      aria-label="1976 m. senovinė nuotrauka su Kalėdų Seneliu ir Grinču"
+                    ></canvas>
+                    <div class="clock-complete-flash" id="clock-complete-flash" aria-hidden="true"></div>
+                  </div>
+                </div>
+                <div class="clock-tray-col">
+                  <div class="clock-section-label" id="clock-right-label">Išbarstytos detalės</div>
+                  <div class="clock-tray" id="clock-tray" aria-label="Dėlionės detalių padėklas"></div>
+                  <div class="clock-complete-view" id="clock-complete-view" hidden>
+                    <div class="clock-photo-caption">
+                      <span class="clock-photo-year">1976 m. gruodis • Prieš 50 metų</span>
+                      <p id="clock-photo-text">
+                        Senovinėje nuotraukoje laikrodžio viduje — jaunystės draugai Kalėdų Senelis ir Grinčas prieš pat lemtingąją žiemos naktį, kai jų keliai išsiskyrė. Laikrodžio rodyklės vėl sukasi ramiai (1×)!
+                      </p>
+                      <div class="clock-repaired-badge">✓ Laiko užkeikimas nuimtas (1×)</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="modal-actions clock-actions">
+                <span class="clock-hint" id="clock-hint">Tempk detales pele arba spausk detalę → spausk langelį. Uždaryti: <kbd>ESC</kbd></span>
+                <button type="button" class="btn-primary" id="btn-clock-close">Uždaryti</button>
+              </div>
             </div>
           </div>
 

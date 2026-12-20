@@ -834,6 +834,21 @@ body {
 .story-text {
   display: inline;
   margin: 0;
+  white-space: pre-line;
+}
+
+.story-card.is-fake-shard {
+  border-color: rgba(255, 146, 76, 0.52);
+  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.65), inset 0 0 24px rgba(255, 120, 56, 0.08);
+}
+
+.story-card.is-fake-shard .story-badge {
+  color: #ffab66;
+}
+
+.story-card.is-fake-shard .story-pause-pill {
+  color: #ffd09a;
+  background: rgba(255, 138, 66, 0.16);
 }
 
 .typewriter-cursor {
@@ -1353,4 +1368,378 @@ body {
 .stage-action-btn[hidden] {
   display: none;
 }
+
+/* 19 trukdis – Užburtas laikrodis (2× HUD indikatorius ir 3×3 dėlionės modalas) */
+.hud-timer-value-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hud-timer-value.is-accelerated {
+  color: #ff9d66;
+  text-shadow: 0 0 12px rgba(255, 134, 68, 0.5);
+}
+
+.hud-timer-speed-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 6px;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  color: #16110a;
+  background: linear-gradient(135deg, #ffd25a, #ff7e47);
+  border: 1px solid rgba(255, 224, 150, 0.85);
+  border-radius: 6px;
+  box-shadow: 0 0 10px rgba(255, 136, 68, 0.55);
+  animation: clockSpeedPulse 1.15s ease-in-out infinite;
+}
+
+.hud-timer-speed-badge[hidden] {
+  display: none;
+}
+
+@keyframes clockSpeedPulse {
+  0%,
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 8px rgba(255, 136, 68, 0.45);
+  }
+  50% {
+    transform: scale(1.08);
+    box-shadow: 0 0 14px rgba(255, 178, 86, 0.8);
+  }
+}
+
+.clock-card {
+  width: min(760px, 97%);
+  max-height: 95%;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-color: rgba(240, 194, 89, 0.55);
+  background: linear-gradient(180deg, rgba(19, 32, 48, 0.98), rgba(11, 20, 32, 0.99));
+  overflow-y: auto;
+}
+
+.clock-badge {
+  color: #f6cf70;
+}
+
+.clock-intro {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.42;
+  color: var(--text-secondary);
+}
+
+.clock-puzzle-workspace {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.clock-puzzle-workspace[hidden] {
+  display: none;
+}
+
+.clock-board-col,
+.clock-tray-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.clock-section-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #e9c97b;
+}
+
+.clock-board-frame {
+  position: relative;
+  padding: 10px;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #3c2614, #21140b);
+  border: 2px solid rgba(232, 184, 84, 0.58);
+  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.65), 0 8px 22px rgba(0, 0, 0, 0.45);
+  transition: border-color 0.4s ease, box-shadow 0.4s ease;
+}
+
+.clock-board-frame.is-solved {
+  border-color: rgba(255, 224, 128, 0.92);
+  box-shadow: inset 0 0 18px rgba(255, 214, 120, 0.25), 0 0 26px rgba(255, 206, 98, 0.36);
+}
+
+.clock-complete-canvas {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  width: 288px;
+  height: 288px;
+  border-radius: 6px;
+  z-index: 4;
+  animation: clockPhotoReveal 0.45s ease-out forwards;
+}
+
+.clock-complete-canvas[hidden] {
+  display: none;
+}
+
+@keyframes clockPhotoReveal {
+  0% {
+    opacity: 0;
+    filter: brightness(1.45);
+  }
+  100% {
+    opacity: 1;
+    filter: brightness(1);
+  }
+}
+
+.clock-complete-flash {
+  position: absolute;
+  inset: 10px;
+  border-radius: 6px;
+  pointer-events: none;
+  z-index: 5;
+  opacity: 0;
+  background: radial-gradient(circle at 50% 50%, rgba(255, 244, 198, 0.92), rgba(255, 206, 92, 0.55) 55%, rgba(255, 206, 92, 0) 100%);
+}
+
+.clock-complete-flash.is-flashing {
+  animation: clockGoldFlash 0.75s ease-out forwards;
+}
+
+@keyframes clockGoldFlash {
+  0% {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  25% {
+    opacity: 0.95;
+    transform: scale(1.02);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.06);
+  }
+}
+
+.clock-board {
+  position: relative;
+  width: 288px;
+  height: 288px;
+  background: radial-gradient(circle at 50% 45%, rgba(56, 39, 24, 0.9), rgba(24, 16, 10, 0.96));
+  border-radius: 6px;
+  overflow: visible;
+  user-select: none;
+  touch-action: none;
+}
+
+.clock-slot {
+  position: absolute;
+  width: 96px;
+  height: 96px;
+  cursor: pointer;
+  transition: filter 0.14s ease, transform 0.14s ease;
+}
+
+.clock-slot.is-hover {
+  filter: drop-shadow(0 0 8px rgba(255, 214, 102, 0.85));
+}
+
+.clock-slot.is-wrong {
+  animation: clockSlotShake 0.28s ease;
+}
+
+@keyframes clockSlotShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-5px); }
+  75% { transform: translateX(5px); }
+}
+
+.clock-slot-outline {
+  position: absolute;
+  pointer-events: none;
+}
+
+.clock-slot-placed {
+  position: absolute;
+  pointer-events: none;
+  animation: clockSnapPop 0.22s ease-out;
+}
+
+@keyframes clockSnapPop {
+  0% { transform: scale(1.1); filter: brightness(1.35); }
+  100% { transform: scale(1); filter: brightness(1); }
+}
+
+.clock-tray {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 10px;
+  min-height: 308px;
+  border-radius: 12px;
+  background: rgba(8, 17, 29, 0.72);
+  border: 1px solid rgba(152, 206, 240, 0.2);
+  align-content: start;
+  justify-items: center;
+  user-select: none;
+  touch-action: none;
+}
+
+.clock-tray[hidden] {
+  display: none;
+}
+
+.clock-tray-piece {
+  position: relative;
+  width: 92px;
+  height: 92px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid transparent;
+  cursor: grab;
+  transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+
+.clock-tray-piece:hover {
+  transform: translateY(-2px) scale(1.04);
+  background: rgba(240, 194, 89, 0.1);
+  border-color: rgba(240, 194, 89, 0.4);
+}
+
+.clock-tray-piece.is-selected {
+  background: rgba(240, 194, 89, 0.18);
+  border-color: #f6cf70;
+  box-shadow: 0 0 12px rgba(246, 207, 112, 0.42);
+  transform: scale(1.05);
+}
+
+.clock-tray-piece.is-dragging {
+  opacity: 0.25;
+  cursor: grabbing;
+}
+
+.clock-tray-piece canvas {
+  width: 86px;
+  height: 86px;
+  pointer-events: none;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.55));
+}
+
+.clock-drag-ghost {
+  position: fixed;
+  z-index: 9999;
+  pointer-events: none;
+  transform: translate(-50%, -50%) scale(1.06);
+  filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.65));
+}
+
+.clock-complete-view {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 308px;
+  animation: clockStoryReveal 0.42s ease-out forwards;
+}
+
+.clock-complete-view[hidden] {
+  display: none;
+}
+
+@keyframes clockStoryReveal {
+  0% {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.clock-photo-caption {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+  padding: 16px 18px;
+  border-radius: 12px;
+  background: linear-gradient(160deg, rgba(240, 194, 89, 0.12), rgba(20, 36, 54, 0.85));
+  border: 1px solid rgba(240, 194, 89, 0.36);
+  box-shadow: inset 0 1px 0 rgba(255, 232, 168, 0.14);
+}
+
+.clock-photo-year {
+  display: inline-block;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #f6cf70;
+}
+
+.clock-photo-caption p {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.55;
+  color: var(--text-primary);
+}
+
+.clock-repaired-badge {
+  align-self: flex-start;
+  margin-top: 4px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #9bf2ba;
+  background: rgba(54, 152, 92, 0.22);
+  border: 1px solid rgba(126, 232, 168, 0.4);
+}
+
+.clock-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.clock-hint {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.clock-hint kbd {
+  padding: 1px 5px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+}
+
+@media (max-width: 720px) {
+  .clock-puzzle-workspace {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+}
+
 

@@ -152,6 +152,22 @@
     }
 
     /**
+     * Suskaičiuoja bendrą žaidimo laikmačio greičio daugiklį (pvz., 19 trukdis „Užburtas laikrodis“ -> 2×).
+     */
+    computeTimeMultiplier(context) {
+      let multiplier = 1.0;
+      for (const sabotage of this.sabotages) {
+        if (sabotage.enabled && typeof sabotage.getTimeMultiplier === 'function') {
+          const factor = sabotage.getTimeMultiplier(context);
+          if (typeof factor === 'number' && Number.isFinite(factor) && factor > 0) {
+            multiplier *= factor;
+          }
+        }
+      }
+      return multiplier;
+    }
+
+    /**
      * Transformuoja žaidėjo įvesties judėjimo vektorių (pvz., apverstos kryptys).
      */
     transformInputVector(dx, dy, context) {
@@ -2229,9 +2245,8 @@
   function createFakeShardsSabotage() {
     let triggeredIds = new Set();
     let puffParticles = [];
-    let activeNote = null;
-    let activeNoteTimer = 0;
     let statusTimer = 0;
+    let promptOwned = false;
     let nearbyNote = null;
 
     function spawnTransformPuff(x, y) {
@@ -2251,79 +2266,53 @@
       }
     }
 
-    function wrapText(ctx, text, maxWidth) {
-      const words = text.split(' ');
-      const lines = [];
-      let current = '';
-      for (const word of words) {
-        const candidate = current ? `${current} ${word}` : word;
-        if (ctx.measureText(candidate).width <= maxWidth) {
-          current = candidate;
-        } else {
-          if (current) lines.push(current);
-          current = word;
-        }
-      }
-      if (current) lines.push(current);
-      return lines;
-    }
-
-    function drawRoundedBox(ctx, x, y, w, h, r) {
-      ctx.beginPath();
-      ctx.moveTo(x + r, y);
-      ctx.lineTo(x + w - r, y);
-      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-      ctx.lineTo(x + w, y + h - r);
-      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-      ctx.lineTo(x + r, y + h);
-      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-      ctx.lineTo(x, y + r);
-      ctx.quadraticCurveTo(x, y, x + r, y);
-      ctx.closePath();
-    }
-
     return {
       id: 'grinch-07-fake-shards',
       day: 8,
       name: 'Sumaišytos šukės',
-      shortDescription: 'Netikros šukės paimtos pavirsta anglimi ir palieka raštelį apie įvykius prieš 50 metų.',
+      shortDescription: 'Netikros šukės paimtos pavirsta anglimi ir atveria šalutinės istorijos raštelį apie įvykius prieš 50 metų.',
       enabled: true,
 
       init() {
         triggeredIds = new Set();
         puffParticles = [];
-        activeNote = null;
-        activeNoteTimer = 0;
         statusTimer = 0;
+        promptOwned = false;
         nearbyNote = null;
       },
 
       reset(context, reason) {
         puffParticles = [];
-        activeNote = null;
-        activeNoteTimer = 0;
         statusTimer = 0;
         nearbyNote = null;
+        if (promptOwned && context && typeof context.setActionPrompt === 'function') {
+          context.setActionPrompt(null);
+        }
+        promptOwned = false;
         // Checkpoint grąžinimas išsaugo jau atidengtas netikras šukes, o pilnas restart jas atstato
         if (reason !== 'checkpoint') {
           triggeredIds = new Set();
         }
       },
 
+      onDisable(context) {
+        if (promptOwned && context && typeof context.setActionPrompt === 'function') {
+          context.setActionPrompt(null);
+        }
+        promptOwned = false;
+        nearbyNote = null;
+        statusTimer = 0;
+      },
+
       update(dt, context) {
         const settings = context.config.FAKE_SHARD_SETTINGS || {
           collectRadius: 30,
           noteReadRadius: 72,
-          noteBannerDuration: 7.5,
           statusDuration: 4.0,
         };
         const fakeShards = context.config.FAKE_SHARDS || [];
         const player = context.player;
 
-        if (activeNoteTimer > 0) {
-          activeNoteTimer = Math.max(0, activeNoteTimer - dt);
-          if (activeNoteTimer === 0) activeNote = null;
-        }
         if (statusTimer > 0) {
           statusTimer = Math.max(0, statusTimer - dt);
         }
@@ -2350,8 +2339,6 @@
           if (!triggeredIds.has(fs.id)) {
             if (dist <= settings.collectRadius + player.radius * 0.4) {
               triggeredIds.add(fs.id);
-              activeNote = fs;
-              activeNoteTimer = settings.noteBannerDuration;
               statusTimer = settings.statusDuration;
               spawnTransformPuff(fs.x, fs.y);
 
@@ -2360,13 +2347,40 @@
                 context.game.audio.playTone(155, 0.2, 'sine', 0.055, 0.07);
               }
 
-              context.showToast(
-                'Netikra šukė! Ji pavirto anglimi – šalia pasirodė raštelis apie įvykius prieš 50 metų.',
-                'warning'
-              );
+              if (typeof context.openFakeShardModal === 'function') {
+                context.openFakeShardModal(fs, false);
+              } else {
+                context.showToast(
+                  'Netikra šukė! Ji pavirto anglimi – tai tik šalutinės istorijos raštelis apie įvykius prieš 50 metų.',
+                  'warning'
+                );
+              }
+              return;
             }
           } else if (dist <= settings.noteReadRadius) {
             nearbyNote = fs;
+          }
+        }
+
+        if (nearbyNote) {
+          promptOwned = true;
+          if (typeof context.setActionPrompt === 'function') {
+            const targetNote = nearbyNote;
+            context.setActionPrompt({
+              label: `📜 Skaityti raštelį (${targetNote.noteTitle})`,
+              key: 'E',
+              insufficient: false,
+              onTrigger: () => {
+                if (typeof context.openFakeShardModal === 'function') {
+                  context.openFakeShardModal(targetNote, true);
+                }
+              },
+            });
+          }
+        } else if (promptOwned) {
+          promptOwned = false;
+          if (typeof context.setActionPrompt === 'function') {
+            context.setActionPrompt(null);
           }
         }
       },
@@ -2498,54 +2512,6 @@
           ctx.arc(p.x, p.y, p.isEmber ? 2.6 : p.r, 0, Math.PI * 2);
           ctx.fill();
         }
-        ctx.restore();
-      },
-
-      renderScreenOverlay(ctx) {
-        const displayNote = activeNote || nearbyNote;
-        if (!displayNote) return;
-
-        const alpha =
-          activeNote && activeNoteTimer < 0.8 && !nearbyNote
-            ? Math.max(0, activeNoteTimer / 0.8)
-            : 1;
-
-        const w = ctx.canvas.width;
-        const h = ctx.canvas.height;
-        const boxW = Math.min(470, w - 220);
-        const padX = 16;
-        const padY = 12;
-
-        ctx.save();
-        ctx.globalAlpha = alpha;
-        ctx.font = 'italic 500 13px Georgia, serif';
-        const lines = wrapText(ctx, displayNote.noteText, boxW - padX * 2);
-        const boxH = padY * 2 + 22 + lines.length * 18;
-        const boxX = Math.max(182, (w - boxW) / 2);
-        const boxY = h - boxH - 48;
-
-        // Šiltas pergamento / nakties užrašo skydelis
-        drawRoundedBox(ctx, boxX, boxY, boxW, boxH, 10);
-        ctx.fillStyle = 'rgba(20, 24, 32, 0.92)';
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(232, 201, 128, 0.72)';
-        ctx.lineWidth = 1.6;
-        ctx.stroke();
-
-        // Antraštė
-        ctx.font = '700 11px system-ui, sans-serif';
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'top';
-        ctx.fillStyle = '#f2d07a';
-        ctx.fillText(`📜 ${displayNote.noteTitle.toUpperCase()} • PRIEŠ 50 METŲ`, boxX + padX, boxY + padY);
-
-        // Tekstas
-        ctx.font = 'italic 500 13px Georgia, serif';
-        ctx.fillStyle = '#f3ebd6';
-        lines.forEach((line, idx) => {
-          ctx.fillText(line, boxX + padX, boxY + padY + 21 + idx * 18);
-        });
-
         ctx.restore();
       },
     };
@@ -8227,6 +8193,351 @@
     };
   }
 
+  /* ============================================================================
+     19 TRUKDIS – „UŽBURTAS LAIKRODIS“ (Gr. 20 d.)
+     Žaidimo laikas bėga 2× greičiau, kol veikėjas suranda senovinį laikrodį
+     atvirame pasaulyje ir 3×3 drag-and-drop dėlione sudeda 1976 m. nuotrauką.
+     ============================================================================ */
+  function createEnchantedClockSabotage() {
+    let solved = false;
+    let promptOwned = false;
+    let handAngle = 0;
+    let sparkles = [];
+    let sparkleTimer = 0;
+    let statusMessage = '';
+    let statusTimer = 0;
+
+    function spawnRepairBurst(x, y) {
+      const colors = ['#ffd86b', '#fff4cc', '#7ee8a8', '#ffb35c'];
+      for (let i = 0; i < 24; i++) {
+        const ang = (Math.PI * 2 * i) / 24 + (Math.random() - 0.5) * 0.2;
+        const spd = 40 + Math.random() * 95;
+        sparkles.push({
+          x,
+          y: y - 14,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 12,
+          r: 2.2 + Math.random() * 2.6,
+          life: 0.65 + Math.random() * 0.45,
+          maxLife: 1.1,
+          color: colors[i % colors.length],
+        });
+      }
+    }
+
+    function drawEnchantedClock(ctx, x, y, t, isSolved, isNear, spinAngle) {
+      const pulse = 0.5 + 0.5 * Math.sin(t * (isSolved ? 2.4 : 6.2));
+      ctx.save();
+      ctx.translate(x, y);
+
+      // Švytėjimo aura po laikrodžiu
+      const auraR = isSolved ? 46 + pulse * 6 : 58 + pulse * 12;
+      const aura = ctx.createRadialGradient(0, 4, 8, 0, 4, auraR);
+      if (isSolved) {
+        aura.addColorStop(0, 'rgba(255, 214, 110, 0.34)');
+        aura.addColorStop(0.65, 'rgba(240, 194, 89, 0.12)');
+        aura.addColorStop(1, 'rgba(240, 194, 89, 0)');
+      } else {
+        aura.addColorStop(0, 'rgba(255, 138, 66, 0.44)');
+        aura.addColorStop(0.55, 'rgba(116, 226, 152, 0.24)');
+        aura.addColorStop(1, 'rgba(116, 226, 152, 0)');
+      }
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(0, 4, auraR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Sąveikos žiedas priartėjus arba pulsuojanti 2× užkeikimo banga
+      if (isNear) {
+        ctx.strokeStyle = isSolved ? 'rgba(255, 224, 128, 0.85)' : 'rgba(255, 168, 82, 0.92)';
+        ctx.lineWidth = 2.4;
+        ctx.setLineDash([7, 6]);
+        ctx.beginPath();
+        ctx.arc(0, 6, 42 + pulse * 4, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      } else if (!isSolved) {
+        const wave = (t * 0.85) % 1;
+        ctx.strokeStyle = `rgba(255, 154, 72, ${((1 - wave) * 0.55).toFixed(2)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 6, 30 + wave * 34, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Šešėlis ant sniego
+      ctx.fillStyle = 'rgba(6, 14, 24, 0.46)';
+      ctx.beginPath();
+      ctx.ellipse(0, 22, 24, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Pagrindas / pjedestalas (tamsaus ąžuolo senovinis laikrodžio korpusas)
+      ctx.fillStyle = '#4c2c16';
+      ctx.strokeStyle = '#241207';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.roundRect(-18, 12, 36, 10, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      // Centrinis korpusas su švytuoklės langeliu
+      ctx.fillStyle = '#63381c';
+      ctx.beginPath();
+      ctx.roundRect(-14, -22, 28, 36, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      // Auksinis švytuoklės langelis
+      ctx.fillStyle = '#1b1109';
+      ctx.strokeStyle = '#d9a84e';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(-8, -4, 16, 16, 3);
+      ctx.fill();
+      ctx.stroke();
+
+      // Švytuoklė (užburta švytuoja 2× greičiau)
+      const pendAng = Math.sin(t * (isSolved ? 3.2 : 9.6)) * 0.34;
+      ctx.save();
+      ctx.translate(0, -3);
+      ctx.rotate(pendAng);
+      ctx.strokeStyle = '#e8bd63';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, 10);
+      ctx.stroke();
+      ctx.fillStyle = '#ffd86b';
+      ctx.beginPath();
+      ctx.arc(0, 11, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Viršutinė arka ir apvalus ciferblatas
+      ctx.fillStyle = '#583118';
+      ctx.strokeStyle = '#241207';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(0, -24, 19, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Žalvario lankas
+      ctx.strokeStyle = isSolved ? '#f5cb69' : '#ff9f4d';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, -24, 16.5, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Ciferblato fonas
+      ctx.fillStyle = isSolved ? '#fff6dc' : '#f2ffe8';
+      ctx.beginPath();
+      ctx.arc(0, -24, 14, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Valandų brūkšneliai
+      ctx.strokeStyle = '#4a3520';
+      ctx.lineWidth = 1.3;
+      for (let i = 0; i < 12; i++) {
+        const a = (i * Math.PI) / 6;
+        const r1 = i % 3 === 0 ? 9.5 : 11;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * r1, -24 + Math.sin(a) * r1);
+        ctx.lineTo(Math.cos(a) * 12.8, -24 + Math.sin(a) * 12.8);
+        ctx.stroke();
+      }
+
+      // Laikrodžio rodyklės (užburtos sukasi pašėlusiai, pataisytos – ramiai)
+      const minAng = isSolved ? t * 0.45 - Math.PI / 2 : spinAngle * 3.8;
+      const hrAng = isSolved ? t * 0.08 - Math.PI / 3 : spinAngle * 0.85;
+      ctx.strokeStyle = isSolved ? '#2d1c10' : '#1b7a42';
+      ctx.lineWidth = 2.0;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0, -24);
+      ctx.lineTo(Math.cos(hrAng) * 7.5, -24 + Math.sin(hrAng) * 7.5);
+      ctx.stroke();
+
+      ctx.strokeStyle = isSolved ? '#9c511d' : '#e0531f';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(0, -24);
+      ctx.lineTo(Math.cos(minAng) * 11, -24 + Math.sin(minAng) * 11);
+      ctx.stroke();
+
+      // Centrinis smeigtukas
+      ctx.fillStyle = '#c88c2e';
+      ctx.beginPath();
+      ctx.arc(0, -24, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Sniego kepurėlė ant viršaus
+      ctx.fillStyle = 'rgba(235, 246, 255, 0.9)';
+      ctx.beginPath();
+      ctx.ellipse(0, -42, 13, 4.2, 0, Math.PI, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    return {
+      id: 'grinch-19-enchanted-clock',
+      day: 20,
+      name: 'Užburtas laikrodis',
+      shortDescription:
+        'Laikas bėga 2× greičiau, kol surandi senovinį laikrodį ir sudedi jo viduje paslėptą 1976 m. nuotraukos 3×3 dėlionę.',
+      enabled: true,
+
+      init() {
+        solved = false;
+        promptOwned = false;
+        handAngle = 0;
+        sparkles = [];
+        sparkleTimer = 0;
+        statusMessage = '';
+        statusTimer = 0;
+      },
+
+      reset(context, reason = 'restart') {
+        if (reason === 'restart') {
+          solved = false;
+        }
+        if (promptOwned && context && typeof context.setActionPrompt === 'function') {
+          context.setActionPrompt(null);
+        }
+        promptOwned = false;
+        sparkles = [];
+        statusTimer = 0;
+        statusMessage = '';
+      },
+
+      onDisable(context) {
+        if (promptOwned && context && typeof context.setActionPrompt === 'function') {
+          context.setActionPrompt(null);
+        }
+        promptOwned = false;
+        statusTimer = 0;
+        statusMessage = '';
+      },
+
+      isSolved() {
+        return solved;
+      },
+
+      getTimeMultiplier(context) {
+        if (solved) return 1.0;
+        const cfg = (context && context.config && context.config.ENCHANTED_CLOCK) || {};
+        return cfg.timeMultiplier || 2;
+      },
+
+      getActiveStatus() {
+        if (statusTimer > 0 && statusMessage) return statusMessage;
+        if (!solved) return 'Laikas bėga 2× greičiau! Surask ir pataisyk užburtą laikrodį.';
+        return null;
+      },
+
+      update(dt, context) {
+        const cfg = (context && context.config && context.config.ENCHANTED_CLOCK) || {};
+        const pos = cfg.pos || { x: 1118, y: 2235 };
+        const interactR = cfg.interactRadius || 96;
+        const player = context.player;
+
+        handAngle += dt * (solved ? 0.5 : 2.8);
+        if (statusTimer > 0) statusTimer = Math.max(0, statusTimer - dt);
+
+        // Subtilios kibirkštėlės aplink užburtą laikrodį
+        if (!solved) {
+          sparkleTimer -= dt;
+          if (sparkleTimer <= 0) {
+            sparkleTimer = 0.24;
+            const ang = Math.random() * Math.PI * 2;
+            const r = 18 + Math.random() * 18;
+            sparkles.push({
+              x: pos.x + Math.cos(ang) * r,
+              y: pos.y - 16 + Math.sin(ang) * r * 0.7,
+              vx: (Math.random() - 0.5) * 14,
+              vy: -18 - Math.random() * 18,
+              r: 1.8 + Math.random() * 1.8,
+              life: 0.65,
+              maxLife: 0.65,
+              color: Math.random() < 0.5 ? '#ffae52' : '#7ef0a6',
+            });
+          }
+        }
+
+        for (let i = sparkles.length - 1; i >= 0; i--) {
+          const sp = sparkles[i];
+          sp.x += sp.vx * dt;
+          sp.y += sp.vy * dt;
+          sp.life -= dt;
+          if (sp.life <= 0) sparkles.splice(i, 1);
+        }
+
+        const dist = Math.hypot(player.x - pos.x, player.y - pos.y);
+        if (dist <= interactR) {
+          promptOwned = true;
+          if (typeof context.setActionPrompt === 'function') {
+            context.setActionPrompt({
+              label: solved ? '🕰 Peržiūrėti 1976 m. nuotrauką' : '🕰 Pataisyti užburtą laikrodį',
+              key: 'E',
+              insufficient: false,
+              onTrigger: () => {
+                if (typeof context.openClockModal === 'function') {
+                  context.openClockModal({
+                    alreadySolved: solved,
+                    onSolved: () => {
+                      if (!solved) {
+                        solved = true;
+                        statusMessage = 'Laikrodis pataisytas! Laikas vėl bėga normaliai (1×).';
+                        statusTimer = 4.5;
+                        spawnRepairBurst(pos.x, pos.y);
+                        if (typeof context.addScore === 'function') {
+                          context.addScore(45);
+                        }
+                        context.showToast(
+                          'Užburtas laikrodis pataisytas! Laikas vėl bėga 1× greičiu (+45 tšk.).',
+                          'gold'
+                        );
+                      }
+                    },
+                  });
+                }
+              },
+            });
+          }
+        } else if (promptOwned) {
+          promptOwned = false;
+          if (typeof context.setActionPrompt === 'function') {
+            context.setActionPrompt(null);
+          }
+        }
+      },
+
+      renderUnderPlayer(ctx, context) {
+        const cfg = (context && context.config && context.config.ENCHANTED_CLOCK) || {};
+        const pos = cfg.pos || { x: 1118, y: 2235 };
+        const t = context.game ? context.game.elapsedVisualTime : 0;
+        const player = context.player;
+        const isNear = player ? Math.hypot(player.x - pos.x, player.y - pos.y) <= (cfg.interactRadius || 96) : false;
+
+        drawEnchantedClock(ctx, pos.x, pos.y, t, solved, isNear, handAngle);
+      },
+
+      renderOverPlayer(ctx) {
+        for (const sp of sparkles) {
+          const alpha = Math.max(0, sp.life / sp.maxLife);
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = sp.color;
+          ctx.beginPath();
+          ctx.arc(sp.x, sp.y, sp.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      },
+    };
+  }
+
   /**
    * Užregistruoja visus šiuo metu įgyvendintus Grinčo trukdžius.
    * Kiekvienas naujas trukdis pridedamas čia vienu `manager.register(...)` skambučiu.
@@ -8250,6 +8561,7 @@
     manager.register(createHeavyGiftSabotage());
     manager.register(createOrnamentAvalancheSabotage());
     manager.register(createGrinchDogSabotage());
+    manager.register(createEnchantedClockSabotage());
   }
 
   StolenStar.SabotageManager = SabotageManager;

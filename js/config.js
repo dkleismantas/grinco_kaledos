@@ -709,6 +709,18 @@
       worldMargin: 125, // Saugus atstumas nuo žemėlapio ribų (fallback)
     },
 
+    // 19 trukdis – Užburtas laikrodis (2× greitesnis laikas, kol veikėjas suranda laikrodį ir sudeda 3×3 1976 m. nuotraukos dėlionę)
+    ENCHANTED_CLOCK: {
+      pos: { x: 970, y: 320 }, // Giliau šiauriniame eglių miške, atviroje proskynoje (scaled: ~1455, 480)
+      interactRadius: 96, // Sąveikos spindulys laikrodžio modalui atidaryti (px)
+      timeMultiplier: 2, // 2× laiko pagreitėjimas, kol laikrodis nepataisytas
+      imagePath: 'assets/images/santa_grinch_50y.jpeg', // 1976 m. nuotrauka laikrodžio viduje
+      photoYear: '1976 m. gruodis • Prieš 50 metų',
+      photoCaption:
+        'Senovinėje nuotraukoje laikrodžio viduje — jaunystės draugai Kalėdų Senelis ir Grinčas prieš pat lemtingąją žiemos naktį, kai jų keliai išsiskyrė. Laikrodžio rodyklės vėl sukasi ramiai (1×)!',
+      startWarning: 'Grinčas užbūrė laikrodį – laikas bėga 2× greičiau! Surask ir pataisyk laikrodį.',
+    },
+
     // 5 šiaurės zonos pagal GAME_SPEC.md (praplėsta erdvė 3300×2200)
     ZONES: [
       {
@@ -1278,6 +1290,9 @@
       }
     }
     for (const sh of cfg.SHARDS || []) scalePoint(sh);
+    if (cfg.ENCHANTED_CLOCK && cfg.ENCHANTED_CLOCK.pos) {
+      scalePoint(cfg.ENCHANTED_CLOCK.pos);
+    }
   }
 
   applyWorldScale(CONFIG, 1.5);

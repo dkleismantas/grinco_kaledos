@@ -22,6 +22,7 @@
     PAUSED: 'PAUSED',
     STORY_CARD: 'STORY_CARD',
     RIDDLE: 'RIDDLE',
+    CLOCK_PUZZLE: 'CLOCK_PUZZLE',
     VICTORY: 'VICTORY',
     DEFEAT: 'DEFEAT',
   };
@@ -68,6 +69,44 @@
    */
   function buildStoryIllustrationSvg(type) {
     switch (type) {
+      case 'fake_coal_note':
+        return `
+          <svg viewBox="0 0 540 150" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="coalSky" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#0b131d"/>
+                <stop offset="100%" stop-color="#1b2634"/>
+              </linearGradient>
+              <radialGradient id="emberGlow" cx="38%" cy="68%" r="28%">
+                <stop offset="0%" stop-color="#ff8c42" stop-opacity="0.5"/>
+                <stop offset="100%" stop-color="#ff8c42" stop-opacity="0"/>
+              </radialGradient>
+            </defs>
+            <rect width="540" height="150" fill="url(#coalSky)"/>
+            <rect width="540" height="150" fill="url(#emberGlow)"/>
+            <path d="M0 112 Q160 100 320 112 T540 106 L540 150 L0 150 Z" fill="#c5d7e8"/>
+            <ellipse cx="205" cy="116" rx="54" ry="16" fill="rgba(10,14,20,0.45)"/>
+            <!-- Coal lump -->
+            <polygon points="168,112 184,84 218,80 242,102 228,122 184,124" fill="#1e2026" stroke="#535866" stroke-width="2.2"/>
+            <polygon points="184,84 205,94 218,80" fill="#2d313a"/>
+            <!-- Warm embers & subtle smoke wisps -->
+            <circle cx="198" cy="105" r="4.5" fill="#ff8c42"/>
+            <circle cx="212" cy="99" r="2.6" fill="#ffd166"/>
+            <path d="M196 76 Q188 56 202 38" fill="none" stroke="rgba(195,212,228,0.28)" stroke-width="3" stroke-linecap="round"/>
+            <path d="M214 72 Q226 52 214 34" fill="none" stroke="rgba(195,212,228,0.22)" stroke-width="2.4" stroke-linecap="round"/>
+            <!-- Vintage 50-year-old parchment note beside coal -->
+            <g transform="translate(325, 88) rotate(-6)">
+              <rect x="-54" y="-34" width="108" height="68" rx="5" fill="#f0dfb8" stroke="#9e7d47" stroke-width="2.2"/>
+              <line x1="-38" y1="-16" x2="36" y2="-16" stroke="#7d5d32" stroke-width="2.4" stroke-linecap="round"/>
+              <line x1="-38" y1="-2" x2="28" y2="-2" stroke="#8f6e40" stroke-width="2" stroke-linecap="round"/>
+              <line x1="-38" y1="12" x2="34" y2="12" stroke="#8f6e40" stroke-width="2" stroke-linecap="round"/>
+              <text x="0" y="26" text-anchor="middle" font-family="Georgia, serif" font-size="11" font-weight="bold" fill="#6b4b22">1976</text>
+            </g>
+            <circle cx="92" cy="28" r="1.5" fill="#fff"/>
+            <circle cx="445" cy="32" r="1.7" fill="#fff"/>
+            <circle cx="490" cy="54" r="1.3" fill="#fff"/>
+          </svg>
+        `;
       case 'workshop_tracks':
         return `
           <svg viewBox="0 0 540 150" xmlns="http://www.w3.org/2000/svg">
@@ -218,6 +257,7 @@
       // DOM elementų nuorodos
       this.ui = {
         timer: document.getElementById('hud-timer'),
+        timerSpeedBadge: document.getElementById('hud-timer-speed'),
         nightTime: document.getElementById('hud-night-time'),
         nightProgressFill: document.getElementById('night-progress-fill'),
         zoneName: document.getElementById('hud-zone-name'),
@@ -241,9 +281,28 @@
         modalStart: document.getElementById('modal-start'),
         modalStory: document.getElementById('modal-story'),
         modalRiddle: document.getElementById('modal-riddle'),
+        modalClock: document.getElementById('modal-clock'),
         modalPause: document.getElementById('modal-pause'),
         modalVictory: document.getElementById('modal-victory'),
         modalDefeat: document.getElementById('modal-defeat'),
+
+        // Clock puzzle modal elements (19 trukdis)
+        clockBadge: document.getElementById('clock-badge'),
+        clockTitle: document.getElementById('clock-title'),
+        clockStatusPill: document.getElementById('clock-status-pill'),
+        clockIntro: document.getElementById('clock-intro'),
+        clockWorkspace: document.getElementById('clock-puzzle-workspace'),
+        clockBoardLabel: document.getElementById('clock-board-label'),
+        clockRightLabel: document.getElementById('clock-right-label'),
+        clockBoardFrame: document.getElementById('clock-board-frame'),
+        clockBoard: document.getElementById('clock-board'),
+        clockTray: document.getElementById('clock-tray'),
+        clockCompleteView: document.getElementById('clock-complete-view'),
+        clockCompleteCanvas: document.getElementById('clock-complete-canvas'),
+        clockCompleteFlash: document.getElementById('clock-complete-flash'),
+        clockPhotoText: document.getElementById('clock-photo-text'),
+        clockHint: document.getElementById('clock-hint'),
+        btnClockClose: document.getElementById('btn-clock-close'),
 
         // Pause modal elements
         pauseZonePill: document.getElementById('pause-zone-pill'),
@@ -295,6 +354,22 @@
       this.toastTimeoutId = null;
       this.screenShakeTime = 0;
       this.activeRiddle = null;
+      this.currentTimeMultiplier = 1.0;
+
+      // 19 trukdis – Užburto laikrodžio 3×3 dėlionės būsena
+      this.clockPuzzle = {
+        initialized: false,
+        solved: false,
+        placed: Array(9).fill(false),
+        trayOrder: [],
+        selectedPieceId: null,
+        edges: null,
+        onSolved: null,
+        img: null,
+        imgLoaded: false,
+        imgFailed: false,
+        dragState: null,
+      };
 
       // Typewriter būsena
       this.typewriter = {
@@ -471,6 +546,9 @@
         setActionPrompt: (cfg) => this.setActionPrompt(cfg),
         openRiddleModal: (questionObj, onAnswer) => this.openRiddleModal(questionObj, onAnswer),
         closeRiddleModal: () => this.closeRiddleModal(),
+        openClockModal: (opts) => this.openClockModal(opts),
+        closeClockModal: () => this.closeClockModal(),
+        openFakeShardModal: (fakeShard, isReplayReview) => this.openFakeShardModal(fakeShard, isReplayReview),
       };
     }
 
@@ -478,7 +556,7 @@
       window.addEventListener('keydown', (e) => {
         const key = e.key.toLowerCase();
 
-        // ESC: pirmiausia uždaro atidarytą modalinį langą (istorijos kortelę arba mįslę),
+        // ESC: pirmiausia uždaro atidarytą modalinį langą (istorijos kortelę, mįslę arba laikrodžio dėlionę),
         // o aktyviame žaidime / pauzėje perjungia pauzės būseną
         if (key === 'escape') {
           if (this.state === GAME_STATE.STORY_CARD) {
@@ -489,6 +567,11 @@
           if (this.state === GAME_STATE.RIDDLE) {
             e.preventDefault();
             this.cancelRiddleModal();
+            return;
+          }
+          if (this.state === GAME_STATE.CLOCK_PUZZLE) {
+            e.preventDefault();
+            this.closeClockModal();
             return;
           }
           if (this.state === GAME_STATE.PAUSED) {
@@ -504,7 +587,7 @@
           return;
         }
 
-        if (this.state === GAME_STATE.PAUSED) {
+        if (this.state === GAME_STATE.PAUSED || this.state === GAME_STATE.CLOCK_PUZZLE) {
           return;
         }
 
@@ -629,6 +712,9 @@
         this.updateHud();
         this.showToast('Testas: liko 5 sekundės iki Kūčių vidurnakčio!', 'warning');
       });
+      if (this.ui.btnClockClose) {
+        this.ui.btnClockClose.addEventListener('click', () => this.closeClockModal());
+      }
     }
 
     startExpedition() {
@@ -642,13 +728,22 @@
       }
       this.audio.startMusic();
       this.audio.setMusicDucked(false);
-      this.showToast('Ekspedicija prasidėjo! Sek žalius pėdsakus ir ieškok šukių.', 'gold');
+      const timeMult = this.sabotageManager.computeTimeMultiplier(this.getSabotageContext());
+      if (timeMult > 1) {
+        const warn =
+          (CONFIG.ENCHANTED_CLOCK && CONFIG.ENCHANTED_CLOCK.startWarning) ||
+          'Grinčas užbūrė laikrodį – laikas bėga 2× greičiau! Surask ir pataisyk laikrodį.';
+        this.showToast(warn, 'warning');
+      } else {
+        this.showToast('Ekspedicija prasidėjo! Sek žalius pėdsakus ir ieškok šukių.', 'gold');
+      }
       this.updateHud();
     }
 
     restartGame() {
       this.stopTypewriter();
       this.activeRiddle = null;
+      this.resetClockPuzzleState();
       this.keys.clear();
       this.initGameState();
       this.sabotageManager.resetAll(this.getSabotageContext(), 'restart');
@@ -656,12 +751,21 @@
       this.renderSidebarClues();
       this.hideAllModals();
       this.state = GAME_STATE.PLAYING;
+      this.lastModalClosedTime = this.elapsedVisualTime;
       this.audio.setBlizzardIntensity(0);
       this.audio.stopAllFileSfx();
       this.audio.startMusic();
       this.audio.setMusicDucked(false);
       this.updateHud();
-      this.showToast(`Ekspedicija paleista iš naujo. Laikas atstatytas į ${formatCountdown(CONFIG.TOTAL_TIME_SECONDS)}.`, 'gold');
+      const timeMult = this.sabotageManager.computeTimeMultiplier(this.getSabotageContext());
+      if (timeMult > 1) {
+        const warn =
+          (CONFIG.ENCHANTED_CLOCK && CONFIG.ENCHANTED_CLOCK.startWarning) ||
+          'Grinčas užbūrė laikrodį – laikas bėga 2× greičiau! Surask ir pataisyk laikrodį.';
+        this.showToast(warn, 'warning');
+      } else {
+        this.showToast(`Ekspedicija paleista iš naujo. Laikas atstatytas į ${formatCountdown(CONFIG.TOTAL_TIME_SECONDS)}.`, 'gold');
+      }
     }
 
     hideAllModals() {
@@ -669,6 +773,9 @@
       this.ui.modalStory.classList.remove('active');
       if (this.ui.modalRiddle) {
         this.ui.modalRiddle.classList.remove('active');
+      }
+      if (this.ui.modalClock) {
+        this.ui.modalClock.classList.remove('active');
       }
       if (this.ui.modalPause) {
         this.ui.modalPause.classList.remove('active');
@@ -871,6 +978,9 @@
         }
       }
 
+      // 19 trukdis – Užburto laikrodžio vieta apžvalginiame žemėlapyje
+      this.drawClockMapMarker(ctx, scaleX, scaleY, 6.2);
+
       // Veikėjo dabartinė pozicija
       const px = this.player.x * scaleX;
       const py = this.player.y * scaleY;
@@ -963,6 +1073,549 @@
       }
       if (document.activeElement && typeof document.activeElement.blur === 'function') {
         document.activeElement.blur();
+      }
+    }
+
+    /* ======================================================================
+       19 TRUKDIS – UŽBURTO LAIKRODŽIO 3×3 DĖLIONĖS MODALAS (1976 m. nuotrauka)
+       ====================================================================== */
+
+    resetClockPuzzleState() {
+      const cp = this.clockPuzzle;
+      this.cleanupClockDragGhost();
+      cp.initialized = false;
+      cp.solved = false;
+      cp.placed = Array(9).fill(false);
+      cp.trayOrder = [];
+      cp.selectedPieceId = null;
+      cp.edges = null;
+      cp.onSolved = null;
+    }
+
+    cleanupClockDragGhost() {
+      const cp = this.clockPuzzle;
+      if (cp && cp.dragState) {
+        if (cp.dragState.ghost && cp.dragState.ghost.parentNode) {
+          cp.dragState.ghost.parentNode.removeChild(cp.dragState.ghost);
+        }
+        if (cp.dragState.sourceEl) {
+          cp.dragState.sourceEl.classList.remove('is-dragging');
+        }
+        if (cp.dragState.onMove) window.removeEventListener('pointermove', cp.dragState.onMove);
+        if (cp.dragState.onUp) window.removeEventListener('pointerup', cp.dragState.onUp);
+        if (cp.dragState.onCancel) window.removeEventListener('pointercancel', cp.dragState.onCancel);
+        cp.dragState = null;
+      }
+      if (this.ui && this.ui.clockBoard) {
+        this.ui.clockBoard.querySelectorAll('.clock-slot.is-hover').forEach((el) => el.classList.remove('is-hover'));
+      }
+    }
+
+    ensureClockPhotoLoaded() {
+      const cp = this.clockPuzzle;
+      if (cp.img) return;
+      const cfg = CONFIG.ENCHANTED_CLOCK || {};
+      const src = cfg.imagePath || 'assets/images/santa_grinch_50y.jpeg';
+      const img = new Image();
+      img.onload = () => {
+        cp.imgLoaded = true;
+        cp.imgFailed = false;
+        if (this.state === GAME_STATE.CLOCK_PUZZLE) {
+          this.renderClockModalContents();
+        }
+      };
+      img.onerror = () => {
+        cp.imgLoaded = false;
+        cp.imgFailed = true;
+        if (this.state === GAME_STATE.CLOCK_PUZZLE) {
+          this.renderClockModalContents();
+        }
+      };
+      img.src = src;
+      cp.img = img;
+    }
+
+    initClockPuzzleLayout() {
+      const cp = this.clockPuzzle;
+      if (cp.initialized) return;
+
+      // Sugeneruojame tarpusavyje susijungiančias 3×3 dėlionės iškyšas (+1) ir įdubas (-1)
+      const hEdges = Array.from({ length: 2 }, () =>
+        Array.from({ length: 3 }, () => (Math.random() < 0.5 ? 1 : -1))
+      );
+      const vEdges = Array.from({ length: 3 }, () =>
+        Array.from({ length: 2 }, () => (Math.random() < 0.5 ? 1 : -1))
+      );
+      const edges = [];
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 3; c++) {
+          edges.push({
+            top: r === 0 ? 0 : -hEdges[r - 1][c],
+            bottom: r === 2 ? 0 : hEdges[r][c],
+            left: c === 0 ? 0 : -vEdges[r][c - 1],
+            right: c === 2 ? 0 : vEdges[r][c],
+          });
+        }
+      }
+      cp.edges = edges;
+      cp.placed = Array(9).fill(false);
+      cp.selectedPieceId = null;
+
+      // Fisher-Yates maišymas, užtikrinant kad detalės būtų išmaišytos
+      const order = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+      for (let i = order.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [order[i], order[j]] = [order[j], order[i]];
+      }
+      cp.trayOrder = order;
+      cp.initialized = true;
+    }
+
+    traceJigsawPiecePath(ctx, ox, oy, size, edges) {
+      const tab = size * 0.21;
+      const neck = size * 0.34;
+      const head = size * 0.16;
+
+      ctx.beginPath();
+      ctx.moveTo(ox, oy);
+
+      // Viršutinė kraštinė (kairė -> dešinė)
+      if (!edges.top) {
+        ctx.lineTo(ox + size, oy);
+      } else {
+        const s = -edges.top; // +1 = iškyša į viršų (-y)
+        ctx.lineTo(ox + neck, oy);
+        ctx.bezierCurveTo(ox + neck, oy + s * tab * 0.35, ox + size * 0.5 - head, oy + s * tab, ox + size * 0.5, oy + s * tab);
+        ctx.bezierCurveTo(ox + size * 0.5 + head, oy + s * tab, ox + size - neck, oy + s * tab * 0.35, ox + size - neck, oy);
+        ctx.lineTo(ox + size, oy);
+      }
+
+      // Dešinė kraštinė (viršus -> apačia)
+      if (!edges.right) {
+        ctx.lineTo(ox + size, oy + size);
+      } else {
+        const s = edges.right; // +1 = iškyša į dešinę (+x)
+        ctx.lineTo(ox + size, oy + neck);
+        ctx.bezierCurveTo(ox + size + s * tab * 0.35, oy + neck, ox + size + s * tab, oy + size * 0.5 - head, ox + size + s * tab, oy + size * 0.5);
+        ctx.bezierCurveTo(ox + size + s * tab, oy + size * 0.5 + head, ox + size + s * tab * 0.35, oy + size - neck, ox + size, oy + size - neck);
+        ctx.lineTo(ox + size, oy + size);
+      }
+
+      // Apatinė kraštinė (dešinė -> kairė)
+      if (!edges.bottom) {
+        ctx.lineTo(ox, oy + size);
+      } else {
+        const s = edges.bottom; // +1 = iškyša į apačią (+y)
+        ctx.lineTo(ox + size - neck, oy + size);
+        ctx.bezierCurveTo(ox + size - neck, oy + size + s * tab * 0.35, ox + size * 0.5 + head, oy + size + s * tab, ox + size * 0.5, oy + size + s * tab);
+        ctx.bezierCurveTo(ox + size * 0.5 - head, oy + size + s * tab, ox + neck, oy + size + s * tab * 0.35, ox + neck, oy + size);
+        ctx.lineTo(ox, oy + size);
+      }
+
+      // Kairė kraštinė (apačia -> viršus)
+      if (!edges.left) {
+        ctx.lineTo(ox, oy);
+      } else {
+        const s = -edges.left; // +1 = iškyša į kairę (-x)
+        ctx.lineTo(ox, oy + size - neck);
+        ctx.bezierCurveTo(ox + s * tab * 0.35, oy + size - neck, ox + s * tab, oy + size * 0.5 + head, ox + s * tab, oy + size * 0.5);
+        ctx.bezierCurveTo(ox + s * tab, oy + size * 0.5 - head, ox + s * tab * 0.35, oy + neck, ox, oy + neck);
+        ctx.lineTo(ox, oy);
+      }
+
+      ctx.closePath();
+    }
+
+    drawClockSourceImage(ctx, w, h) {
+      const cp = this.clockPuzzle;
+      if (cp.imgLoaded && cp.img && cp.img.naturalWidth > 0) {
+        // Iškerpame kvadratinį centrą (cover), kad 3×3 dėlionė būtų proporcinga
+        const iw = cp.img.naturalWidth;
+        const ih = cp.img.naturalHeight;
+        const side = Math.min(iw, ih);
+        const sx = (iw - side) * 0.5;
+        const sy = (ih - side) * 0.5;
+        ctx.drawImage(cp.img, sx, sy, side, side, 0, 0, w, h);
+        return;
+      }
+
+      // Tvarkingas vizualus 1976 m. senovinės nuotraukos fallback (jei failas dar kraunamas ar nepasiekiamas)
+      const bg = ctx.createLinearGradient(0, 0, 0, h);
+      bg.addColorStop(0, '#5a422b');
+      bg.addColorStop(0.6, '#7a5c3c');
+      bg.addColorStop(1, '#3d2a19');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+
+      // Sniego kalva ir eglutės fone
+      ctx.fillStyle = '#c8b08a';
+      ctx.beginPath();
+      ctx.ellipse(w * 0.5, h * 0.92, w * 0.7, h * 0.25, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Senovinė eglutė centre
+      ctx.fillStyle = '#3f4f35';
+      ctx.beginPath();
+      ctx.moveTo(w * 0.5, h * 0.16);
+      ctx.lineTo(w * 0.34, h * 0.68);
+      ctx.lineTo(w * 0.66, h * 0.68);
+      ctx.closePath();
+      ctx.fill();
+
+      // Kalėdų Senelio siluetas (kairėje)
+      ctx.fillStyle = '#8b3528';
+      ctx.beginPath();
+      ctx.ellipse(w * 0.33, h * 0.66, w * 0.12, h * 0.16, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ead7b8';
+      ctx.beginPath();
+      ctx.arc(w * 0.33, h * 0.48, w * 0.08, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Grinčo siluetas (dešinėje)
+      ctx.fillStyle = '#5b7242';
+      ctx.beginPath();
+      ctx.ellipse(w * 0.67, h * 0.66, w * 0.11, h * 0.16, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(w * 0.67, h * 0.48, w * 0.075, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Senovinis „1976“ įspaudas
+      ctx.fillStyle = 'rgba(245, 224, 178, 0.88)';
+      ctx.font = `bold ${Math.round(w * 0.075)}px Georgia, serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText('1976', w * 0.5, h * 0.9);
+    }
+
+    createClockPieceCanvas(pieceId, cellSize = 96, pad = 22) {
+      const cp = this.clockPuzzle;
+      const r = Math.floor(pieceId / 3);
+      const c = pieceId % 3;
+      const fullBoard = cellSize * 3;
+      const total = cellSize + pad * 2;
+      const canvas = document.createElement('canvas');
+      canvas.width = total;
+      canvas.height = total;
+      const ctx = canvas.getContext('2d');
+
+      ctx.save();
+      this.traceJigsawPiecePath(ctx, pad, pad, cellSize, cp.edges[pieceId]);
+      ctx.clip();
+      ctx.translate(pad - c * cellSize, pad - r * cellSize);
+      this.drawClockSourceImage(ctx, fullBoard, fullBoard);
+      ctx.restore();
+
+      // Subtilus auksinis/sepijos detalės kraštelis
+      ctx.save();
+      this.traceJigsawPiecePath(ctx, pad, pad, cellSize, cp.edges[pieceId]);
+      ctx.strokeStyle = 'rgba(255, 224, 148, 0.72)';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.restore();
+
+      return canvas;
+    }
+
+    openClockModal(opts = {}) {
+      if (this.state !== GAME_STATE.PLAYING || !this.ui.modalClock) return;
+      this.setActionPrompt(null);
+      this.state = GAME_STATE.CLOCK_PUZZLE;
+      this.keys.clear();
+      this.player.vx = 0;
+      this.player.vy = 0;
+      this.audio.setMusicDucked(true);
+      this.audio.setBlizzardIntensity(0);
+      this.audio.stopAllFileSfx();
+
+      const cp = this.clockPuzzle;
+      cp.onSolved = typeof opts.onSolved === 'function' ? opts.onSolved : null;
+      if (opts.alreadySolved) {
+        cp.solved = true;
+      } else {
+        this.initClockPuzzleLayout();
+      }
+      this.ensureClockPhotoLoaded();
+
+      this.renderClockModalContents();
+      this.ui.modalClock.classList.add('active');
+      this.updateHud();
+    }
+
+    closeClockModal() {
+      if (!this.ui.modalClock) return;
+      this.cleanupClockDragGhost();
+      this.ui.modalClock.classList.remove('active');
+      this.keys.clear();
+      if (this.state === GAME_STATE.CLOCK_PUZZLE) {
+        this.state = GAME_STATE.PLAYING;
+        this.lastModalClosedTime = this.elapsedVisualTime;
+        this.audio.setMusicDucked(false);
+      }
+      if (document.activeElement && typeof document.activeElement.blur === 'function') {
+        document.activeElement.blur();
+      }
+      this.updateHud();
+    }
+
+    renderClockModalContents(justSolved = false) {
+      const cp = this.clockPuzzle;
+      const cfg = CONFIG.ENCHANTED_CLOCK || {};
+      const placedCount = cp.placed.filter(Boolean).length;
+
+      if (cp.solved) {
+        if (this.ui.clockTitle) this.ui.clockTitle.textContent = '1976 m. nuotrauka laikrodyje';
+        if (this.ui.clockStatusPill) this.ui.clockStatusPill.textContent = '✓ Laikrodis pataisytas • 1×';
+        if (this.ui.clockIntro) this.ui.clockIntro.hidden = true;
+        if (this.ui.clockBoardLabel) this.ui.clockBoardLabel.textContent = 'Atkurta 1976 m. nuotrauka';
+        if (this.ui.clockRightLabel) this.ui.clockRightLabel.textContent = 'Laikrodžio istorija';
+        if (this.ui.clockBoardFrame) this.ui.clockBoardFrame.classList.add('is-solved');
+        if (this.ui.clockCompleteCanvas) this.ui.clockCompleteCanvas.hidden = false;
+        if (this.ui.clockTray) this.ui.clockTray.hidden = true;
+        if (this.ui.clockCompleteView) this.ui.clockCompleteView.hidden = false;
+        if (this.ui.clockPhotoText && cfg.photoCaption) {
+          this.ui.clockPhotoText.textContent = cfg.photoCaption;
+        }
+        if (this.ui.clockHint) {
+          this.ui.clockHint.innerHTML = 'Nuotrauką gali vėl peržiūrėti priėjęs prie laikrodžio. Uždaryti: <kbd>ESC</kbd>';
+        }
+        if (this.ui.btnClockClose) this.ui.btnClockClose.textContent = 'Tęsti kelionę';
+        this.renderClockCompletePhoto();
+
+        if (justSolved && this.ui.clockCompleteFlash) {
+          this.ui.clockCompleteFlash.classList.remove('is-flashing');
+          void this.ui.clockCompleteFlash.offsetWidth;
+          this.ui.clockCompleteFlash.classList.add('is-flashing');
+        }
+        return;
+      }
+
+      if (this.ui.clockTitle) this.ui.clockTitle.textContent = 'Pataisyk užburtą laikrodį';
+      if (this.ui.clockStatusPill) this.ui.clockStatusPill.textContent = `⏸ Laikas sustabdytas • ${placedCount}/9`;
+      if (this.ui.clockIntro) this.ui.clockIntro.hidden = false;
+      if (this.ui.clockBoardLabel) this.ui.clockBoardLabel.textContent = 'Laikrodžio rėmelis (3×3)';
+      if (this.ui.clockRightLabel) this.ui.clockRightLabel.textContent = 'Išbarstytos detalės';
+      if (this.ui.clockBoardFrame) this.ui.clockBoardFrame.classList.remove('is-solved');
+      if (this.ui.clockCompleteCanvas) this.ui.clockCompleteCanvas.hidden = true;
+      if (this.ui.clockCompleteFlash) this.ui.clockCompleteFlash.classList.remove('is-flashing');
+      if (this.ui.clockTray) this.ui.clockTray.hidden = false;
+      if (this.ui.clockCompleteView) this.ui.clockCompleteView.hidden = true;
+      if (this.ui.clockHint) {
+        this.ui.clockHint.innerHTML = 'Tempk detales pele arba spausk detalę → spausk langelį. Uždaryti: <kbd>ESC</kbd>';
+      }
+      if (this.ui.btnClockClose) this.ui.btnClockClose.textContent = 'Uždaryti';
+
+      this.renderClockBoard();
+      this.renderClockTray();
+    }
+
+    renderClockCompletePhoto() {
+      const canvas = this.ui.clockCompleteCanvas;
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      this.drawClockSourceImage(ctx, canvas.width, canvas.height);
+
+      // Subtilus senovinės nuotraukos vinjetės kraštas
+      const vig = ctx.createRadialGradient(
+        canvas.width * 0.5,
+        canvas.height * 0.5,
+        canvas.width * 0.32,
+        canvas.width * 0.5,
+        canvas.height * 0.5,
+        canvas.width * 0.72
+      );
+      vig.addColorStop(0, 'rgba(0,0,0,0)');
+      vig.addColorStop(1, 'rgba(30, 18, 8, 0.35)');
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+
+    renderClockBoard() {
+      const board = this.ui.clockBoard;
+      const cp = this.clockPuzzle;
+      if (!board || !cp.edges) return;
+      board.innerHTML = '';
+
+      const cell = 96;
+      const pad = 22;
+
+      for (let slotId = 0; slotId < 9; slotId++) {
+        const r = Math.floor(slotId / 3);
+        const c = slotId % 3;
+        const slot = document.createElement('div');
+        slot.className = 'clock-slot';
+        slot.dataset.slotId = String(slotId);
+        slot.style.left = `${c * cell}px`;
+        slot.style.top = `${r * cell}px`;
+
+        if (cp.placed[slotId]) {
+          const placedCanvas = this.createClockPieceCanvas(slotId, cell, pad);
+          placedCanvas.className = 'clock-slot-placed';
+          placedCanvas.style.left = `${-pad}px`;
+          placedCanvas.style.top = `${-pad}px`;
+          slot.appendChild(placedCanvas);
+        } else {
+          // Brėžiame lengvą dėlionės lizdo kontūrą
+          const guide = document.createElement('canvas');
+          guide.width = cell + pad * 2;
+          guide.height = cell + pad * 2;
+          guide.className = 'clock-slot-outline';
+          guide.style.left = `${-pad}px`;
+          guide.style.top = `${-pad}px`;
+          const gctx = guide.getContext('2d');
+          this.traceJigsawPiecePath(gctx, pad, pad, cell, cp.edges[slotId]);
+          gctx.fillStyle = 'rgba(240, 194, 89, 0.05)';
+          gctx.fill();
+          gctx.strokeStyle = 'rgba(232, 188, 96, 0.36)';
+          gctx.lineWidth = 1.4;
+          gctx.setLineDash([4, 4]);
+          gctx.stroke();
+          slot.appendChild(guide);
+
+          // Click-to-place atsarginis būdas
+          slot.addEventListener('click', () => {
+            if (cp.selectedPieceId !== null) {
+              this.tryPlaceClockPiece(cp.selectedPieceId, slotId, slot);
+            }
+          });
+        }
+
+        board.appendChild(slot);
+      }
+    }
+
+    renderClockTray() {
+      const tray = this.ui.clockTray;
+      const cp = this.clockPuzzle;
+      if (!tray || !cp.edges) return;
+      tray.innerHTML = '';
+
+      for (const pieceId of cp.trayOrder) {
+        if (cp.placed[pieceId]) continue;
+
+        const item = document.createElement('div');
+        item.className = 'clock-tray-piece';
+        if (cp.selectedPieceId === pieceId) {
+          item.classList.add('is-selected');
+        }
+        item.dataset.pieceId = String(pieceId);
+        const canvas = this.createClockPieceCanvas(pieceId, 96, 22);
+        item.appendChild(canvas);
+
+        item.addEventListener('pointerdown', (e) => {
+          if (e.button !== 0 && e.pointerType === 'mouse') return;
+          e.preventDefault();
+          this.startClockPieceDrag(e, pieceId, item);
+        });
+
+        tray.appendChild(item);
+      }
+    }
+
+    startClockPieceDrag(downEvent, pieceId, sourceEl) {
+      const cp = this.clockPuzzle;
+      this.cleanupClockDragGhost();
+
+      const startX = downEvent.clientX;
+      const startY = downEvent.clientY;
+      let dragging = false;
+      let ghost = null;
+
+      const findTargetSlot = (clientX, clientY) => {
+        if (!this.ui.clockBoard) return null;
+        const rect = this.ui.clockBoard.getBoundingClientRect();
+        const lx = clientX - rect.left;
+        const ly = clientY - rect.top;
+        if (lx < -20 || ly < -20 || lx > rect.width + 20 || ly > rect.height + 20) return null;
+        const col = clamp(Math.floor(lx / (rect.width / 3)), 0, 2);
+        const row = clamp(Math.floor(ly / (rect.height / 3)), 0, 2);
+        const slotId = row * 3 + col;
+        return this.ui.clockBoard.querySelector(`.clock-slot[data-slot-id="${slotId}"]`);
+      };
+
+      const onMove = (moveEvent) => {
+        const dx = moveEvent.clientX - startX;
+        const dy = moveEvent.clientY - startY;
+        if (!dragging && Math.hypot(dx, dy) >= 7) {
+          dragging = true;
+          sourceEl.classList.add('is-dragging');
+          ghost = this.createClockPieceCanvas(pieceId, 96, 22);
+          ghost.className = 'clock-drag-ghost';
+          ghost.style.width = '140px';
+          ghost.style.height = '140px';
+          document.body.appendChild(ghost);
+          if (cp.dragState) cp.dragState.ghost = ghost;
+        }
+        if (dragging && ghost) {
+          ghost.style.left = `${moveEvent.clientX}px`;
+          ghost.style.top = `${moveEvent.clientY}px`;
+          this.ui.clockBoard.querySelectorAll('.clock-slot.is-hover').forEach((el) => el.classList.remove('is-hover'));
+          const hovered = findTargetSlot(moveEvent.clientX, moveEvent.clientY);
+          if (hovered && !cp.placed[Number(hovered.dataset.slotId)]) {
+            hovered.classList.add('is-hover');
+          }
+        }
+      };
+
+      const finish = (upEvent, cancelled) => {
+        const wasDragging = dragging;
+        this.cleanupClockDragGhost();
+
+        if (cancelled) return;
+
+        if (!wasDragging) {
+          // Click-to-select / deselect atsarginis režimas
+          cp.selectedPieceId = cp.selectedPieceId === pieceId ? null : pieceId;
+          this.renderClockTray();
+          return;
+        }
+
+        const slotEl = findTargetSlot(upEvent.clientX, upEvent.clientY);
+        if (slotEl) {
+          const slotId = Number(slotEl.dataset.slotId);
+          this.tryPlaceClockPiece(pieceId, slotId, slotEl);
+        }
+      };
+
+      const onUp = (upEvent) => finish(upEvent, false);
+      const onCancel = (cancelEvent) => finish(cancelEvent, true);
+
+      cp.dragState = { ghost: null, sourceEl, onMove, onUp, onCancel };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onCancel);
+    }
+
+    tryPlaceClockPiece(pieceId, slotId, slotEl) {
+      const cp = this.clockPuzzle;
+      if (cp.solved || cp.placed[slotId]) return;
+
+      if (pieceId === slotId) {
+        cp.placed[slotId] = true;
+        cp.selectedPieceId = null;
+        if (this.audio && typeof this.audio.playCollect === 'function') {
+          this.audio.playCollect();
+        }
+        let justSolved = false;
+        if (cp.placed.every(Boolean)) {
+          cp.solved = true;
+          justSolved = true;
+          if (typeof cp.onSolved === 'function') {
+            cp.onSolved();
+          }
+          this.updateHud();
+        }
+        this.renderClockModalContents(justSolved);
+      } else {
+        if (slotEl) {
+          slotEl.classList.remove('is-wrong');
+          void slotEl.offsetWidth;
+          slotEl.classList.add('is-wrong');
+        }
+        if (this.audio && typeof this.audio.playTone === 'function') {
+          this.audio.playTone(185, 0.09, 'triangle', 0.04, 0);
+        }
       }
     }
 
@@ -1128,10 +1781,57 @@
       this.typewriter.visibleChars = 0;
       this.typewriter.isReplayReview = isReplayReview;
 
+      const cardEl = this.ui.modalStory ? this.ui.modalStory.querySelector('.story-card') : null;
+      if (cardEl) cardEl.classList.remove('is-fake-shard');
+
       this.ui.storyBadge.textContent = `Šukė #${shard.id} • ${shard.zoneName}`;
       this.ui.storyTitle.textContent = shard.title;
       this.ui.storyPausePill.textContent = '⏸ Laikmatis pristabdytas';
       this.ui.storyIllustration.innerHTML = buildStoryIllustrationSvg(shard.illustrationType);
+      this.ui.storyText.textContent = '';
+      this.ui.typewriterCursor.classList.remove('hidden');
+      this.ui.btnStorySkip.style.visibility = 'visible';
+      this.ui.btnStoryContinue.textContent = isReplayReview ? 'Grįžti į žemėlapį' : 'Tęsti kelionę';
+
+      this.ui.modalStory.classList.add('active');
+      this.updateHud();
+
+      this.typewriter.timerId = setInterval(() => {
+        this.typewriter.visibleChars += 1;
+        const nextChar = this.typewriter.fullText[this.typewriter.visibleChars - 1];
+        this.ui.storyText.textContent = this.typewriter.fullText.slice(0, this.typewriter.visibleChars);
+
+        if (nextChar && !/\s/.test(nextChar) && this.typewriter.visibleChars % 3 === 1) {
+          this.audio.playTypeTick();
+        }
+
+        if (this.typewriter.visibleChars >= this.typewriter.fullText.length) {
+          this.completeTypewriterImmediately();
+        }
+      }, CONFIG.TYPEWRITER_CHAR_MS);
+    }
+
+    openFakeShardModal(fakeShard, isReplayReview = false) {
+      if (!fakeShard || !this.ui.modalStory) return;
+      this.stopTypewriter();
+      this.setActionPrompt(null);
+      this.keys.clear();
+
+      this.state = GAME_STATE.STORY_CARD;
+      this.audio.setBlizzardIntensity(0);
+      this.audio.setMusicDucked(true);
+      this.typewriter.activeShard = null;
+      this.typewriter.fullText = fakeShard.noteText;
+      this.typewriter.visibleChars = 0;
+      this.typewriter.isReplayReview = isReplayReview;
+
+      const cardEl = this.ui.modalStory.querySelector('.story-card');
+      if (cardEl) cardEl.classList.add('is-fake-shard');
+
+      this.ui.storyBadge.textContent = `🪨 Netikra šukė • ${fakeShard.locationLabel}`;
+      this.ui.storyTitle.textContent = fakeShard.noteTitle;
+      this.ui.storyPausePill.textContent = '⏸ Laikmatis pristabdytas';
+      this.ui.storyIllustration.innerHTML = buildStoryIllustrationSvg('fake_coal_note');
       this.ui.storyText.textContent = '';
       this.ui.typewriterCursor.classList.remove('hidden');
       this.ui.btnStorySkip.style.visibility = 'visible';
@@ -1291,8 +1991,11 @@
         return;
       }
 
-      // Laikmačio mažėjimas
-      this.remainingTime -= dt;
+      const sabotageContext = this.getSabotageContext();
+
+      // Laikmačio mažėjimas (19 trukdis „Užburtas laikrodis“ gali pagreitinti laiką 2×)
+      this.currentTimeMultiplier = this.sabotageManager.computeTimeMultiplier(sabotageContext);
+      this.remainingTime -= dt * this.currentTimeMultiplier;
       if (this.remainingTime <= 0) {
         this.triggerDefeat();
         return;
@@ -1303,7 +2006,6 @@
         this.invulnerableTimer = Math.max(0, this.invulnerableTimer - dt);
       }
 
-      const sabotageContext = this.getSabotageContext();
       this.sabotageManager.update(dt, sabotageContext);
       this.currentSpeedMultiplier = this.sabotageManager.computeSpeedMultiplier(sabotageContext);
 
@@ -1469,11 +2171,25 @@
     updateHud() {
       this.ui.timer.textContent = formatCountdown(this.remainingTime);
       const urgentSec = CONFIG.TIMER_URGENT_SECONDS || 180;
+      const timeMult = this.sabotageManager.computeTimeMultiplier(this.getSabotageContext());
+      this.currentTimeMultiplier = timeMult;
+      const isAccelerated = timeMult > 1.01;
+      const isModalPaused =
+        this.state === GAME_STATE.STORY_CARD ||
+        this.state === GAME_STATE.PAUSED ||
+        this.state === GAME_STATE.RIDDLE ||
+        this.state === GAME_STATE.CLOCK_PUZZLE;
+
       this.ui.timer.classList.toggle('is-urgent', this.remainingTime <= urgentSec && this.state === GAME_STATE.PLAYING);
-      this.ui.timer.classList.toggle(
-        'is-paused',
-        this.state === GAME_STATE.STORY_CARD || this.state === GAME_STATE.PAUSED || this.state === GAME_STATE.RIDDLE
-      );
+      this.ui.timer.classList.toggle('is-accelerated', isAccelerated && !isModalPaused);
+      this.ui.timer.classList.toggle('is-paused', isModalPaused);
+
+      if (this.ui.timerSpeedBadge) {
+        this.ui.timerSpeedBadge.hidden = !isAccelerated;
+        if (isAccelerated) {
+          this.ui.timerSpeedBadge.textContent = `${Math.round(timeMult)}×`;
+        }
+      }
 
       const progressPct = clamp((1 - this.remainingTime / CONFIG.TOTAL_TIME_SECONDS) * 100, 0, 100);
       this.ui.nightProgressFill.style.width = `${progressPct.toFixed(2)}%`;
@@ -2388,6 +3104,9 @@
         ctx.fill();
       }
 
+      // 19 trukdis – Užburto laikrodžio žymeklis mini žemėlapyje
+      this.drawClockMapMarker(ctx, scaleX, scaleY, 4.2);
+
       // Veikėjo taškas
       ctx.fillStyle = '#ffffff';
       ctx.strokeStyle = '#c43b42';
@@ -2397,6 +3116,49 @@
       ctx.fill();
       ctx.stroke();
 
+      ctx.restore();
+    }
+
+    drawClockMapMarker(ctx, scaleX, scaleY, radius = 5) {
+      const cfg = CONFIG.ENCHANTED_CLOCK;
+      if (!cfg || !cfg.pos) return;
+      const sab19 = this.sabotageManager.sabotages.find((s) => s.id === 'grinch-19-enchanted-clock');
+      if (!sab19 || !sab19.enabled) return;
+
+      const solved = typeof sab19.isSolved === 'function' && sab19.isSolved();
+      const cx = cfg.pos.x * scaleX;
+      const cy = cfg.pos.y * scaleY;
+      const t = this.elapsedVisualTime || 0;
+
+      ctx.save();
+      if (!solved) {
+        // Pulsuojantis oranžinis-auksinis žiedas, kad laikrodį būtų lengva rasti žemėlapyje
+        const pulse = 0.5 + 0.5 * Math.sin(t * 5.2);
+        ctx.strokeStyle = `rgba(255, 146, 66, ${(0.55 + pulse * 0.4).toFixed(2)})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius + 2.4 + pulse * 2.4, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Miniatiūrinis laikrodžio ciferblatas su rodyklėmis
+      ctx.fillStyle = solved ? '#fff2c2' : '#ff9f4d';
+      ctx.strokeStyle = solved ? '#b5842a' : '#2a1406';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.strokeStyle = '#241207';
+      ctx.lineWidth = 1.1;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx, cy - radius * 0.62);
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + radius * 0.52, cy + radius * 0.15);
+      ctx.stroke();
       ctx.restore();
     }
 
