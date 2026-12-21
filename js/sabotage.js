@@ -168,6 +168,21 @@
     }
 
     /**
+     * Leidžia aktyviam trukdžiui perimti šukės paėmimą (pvz., 20 trukdis „Pavogta šukė“).
+     * Grąžina true, jei šukės paėmimas buvo perimtas ir neturi iškart įsiskaityti.
+     */
+    interceptShardPickup(shard, context) {
+      for (const sabotage of this.sabotages) {
+        if (sabotage.enabled && typeof sabotage.interceptShardPickup === 'function') {
+          if (sabotage.interceptShardPickup(shard, context)) {
+            return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    /**
      * Transformuoja žaidėjo įvesties judėjimo vektorių (pvz., apverstos kryptys).
      */
     transformInputVector(dx, dy, context) {
@@ -8538,6 +8553,475 @@
     };
   }
 
+  /* ============================================================================
+     20 TRUKDIS – „PAVOGTA ŠUKĖ“ (Gr. 21 d.)
+     Veikėjui radus Šukę #10, ją pagriebia paslaptingas šešėlis ir pasprunka
+     saugiais tilto maršruto taškais; pasivijus paaiškėja, kad tai elfas.
+     ============================================================================ */
+  function createStolenShardSabotage() {
+    let phase = 'armed'; // 'armed' | 'chasing' | 'resolved'
+    let stolenShard = null;
+    let shadow = { x: 0, y: 0, facingX: 1, runCycle: 0 };
+    let route = [];
+    let routeIndex = 0;
+    let clampRect = null;
+    let escapeTimer = 0;
+    let reopenCooldown = 0;
+    let cornerPauseTimer = 0;
+    let footprints = [];
+    let footprintTimer = 0;
+    let wisps = [];
+    let wispTimer = 0;
+
+    function resolveTargetShardId(context) {
+      const cfg = (context && context.config && context.config.STOLEN_SHARD) || {};
+      const preferredId = cfg.targetShardId || 10;
+      const shards = (context && context.game && context.game.shards) || [];
+      const activeShards = shards.filter((s) => s.enabledInMvp);
+
+      // 1. Pirmiausia tikriname Šukę #10
+      const preferred = activeShards.find((s) => s.id === preferredId);
+      if (preferred) return preferred.id;
+
+      // 2. Saugus fallback: pirmoji nesurinkta ne paskutinė aktyvi šukė (kad nesugadintų pergalės triggerio)
+      const remaining = activeShards.filter((s) => !s.collected);
+      if (remaining.length > 1) return remaining[0].id;
+      return remaining.length === 1 ? remaining[0].id : preferredId;
+    }
+
+    function buildChaseRoute(shard, context) {
+      const cfg = (context && context.config && context.config.STOLEN_SHARD) || {};
+      const player = context.player;
+      const worldW = (context.config && context.config.WORLD_WIDTH) || 4950;
+      const worldH = (context.config && context.config.WORLD_HEIGHT) || 3300;
+      const margin = cfg.worldMargin || 125;
+
+      // Jei šukė yra ant ledo tilto (Šukė #10) – naudojame saugius tilto taškus, vengiančius bedugnės ir vartų
+      if (shard.zoneId === 'ice_bridge' && cfg.bridgeWaypoints && cfg.bridgeWaypoints.length >= 2) {
+        clampRect = cfg.bridgeBounds || { x: 2212, y: 1107, w: 1050, h: 129 };
+        const pts = cfg.bridgeWaypoints.map((p) => ({ x: p.x, y: p.y }));
+        // Pradedame nuo taško, kuris yra toliau nuo veikėjo (kad šešėlis bėgtų nuo jo, o ne į jį)
+        let bestIdx = 0;
+        let bestDist = -1;
+        for (let i = 0; i < pts.length; i++) {
+          const d = Math.hypot(pts[i].x - player.x, pts[i].y - player.y);
+          if (d > bestDist) {
+            bestDist = d;
+            bestIdx = i;
+          }
+        }
+        routeIndex = bestIdx;
+        return pts;
+      }
+
+      // Fallback maršrutas bet kuriai kitai šukei – saugūs aplinkiniai taškai pasaulio ribose (ne ežere / ne bedugnėje)
+      clampRect = { x: margin, y: margin, w: worldW - margin * 2, h: worldH - margin * 2 };
+      const pts = [];
+      const radius = 210;
+      for (let i = 0; i < 6; i++) {
+        const ang = (Math.PI * 2 * i) / 6;
+        const wx = Math.max(margin, Math.min(worldW - margin, shard.x + Math.cos(ang) * radius));
+        const wy = Math.max(margin, Math.min(worldH - margin, shard.y + Math.sin(ang) * radius));
+        pts.push({ x: Math.round(wx), y: Math.round(wy) });
+      }
+      routeIndex = 0;
+      return pts;
+    }
+
+    function spawnSmokeBurst(x, y, count = 14) {
+      for (let i = 0; i < count; i++) {
+        const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.25;
+        const spd = 28 + Math.random() * 76;
+        wisps.push({
+          x,
+          y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 10,
+          r: 3 + Math.random() * 4.5,
+          life: 0.45 + Math.random() * 0.35,
+          maxLife: 0.8,
+          isGold: i % 3 === 0,
+        });
+      }
+    }
+
+    function drawShadowFigure(ctx, x, y, facingX, runCycle, t) {
+      const dir = facingX >= 0 ? 1 : -1;
+      const bob = Math.abs(Math.sin(runCycle)) * 3.8;
+      const pulse = 0.5 + 0.5 * Math.sin(t * 7.2);
+
+      ctx.save();
+      ctx.translate(x, y);
+
+      // Šešėlio aura ir orientyro žiedas, kad lengvai matytųsi gaudynėse
+      const aura = ctx.createRadialGradient(0, -4, 6, 0, -4, 38 + pulse * 6);
+      aura.addColorStop(0, 'rgba(246, 209, 114, 0.38)');
+      aura.addColorStop(0.55, 'rgba(72, 110, 178, 0.28)');
+      aura.addColorStop(1, 'rgba(24, 36, 68, 0)');
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(0, -4, 38 + pulse * 6, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Šešėlis ant sniego / ledo
+      ctx.fillStyle = 'rgba(4, 10, 20, 0.52)';
+      ctx.beginPath();
+      ctx.ellipse(0, 15, 16, 6.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.translate(0, -bob);
+      ctx.scale(dir, 1);
+
+      // Bėgantys aulinukai
+      const stride = Math.sin(runCycle) * 5.5;
+      ctx.fillStyle = '#141928';
+      ctx.beginPath();
+      ctx.ellipse(-4 + stride, 12, 4.8, 3.2, 0, 0, Math.PI * 2);
+      ctx.ellipse(4 - stride, 12, 4.8, 3.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Paslaptingas apsiaustas (tamsus mėlynai-žalias šešėlio siluetas)
+      ctx.fillStyle = '#18233a';
+      ctx.strokeStyle = '#6da6db';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(-13, 11);
+      ctx.quadraticCurveTo(-15, -4, -6, -15);
+      ctx.lineTo(6, -15);
+      ctx.quadraticCurveTo(13, -3, 12, 11);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Smailas gobtuvas / kepurės siluetas (užuomina į elfą)
+      ctx.fillStyle = '#111a2d';
+      ctx.beginPath();
+      ctx.arc(0, -14, 9.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-7, -18);
+      ctx.lineTo(-14, -27);
+      ctx.lineTo(3, -21);
+      ctx.closePath();
+      ctx.fill();
+
+      // Švytinčios akys po gobtuvu
+      ctx.fillStyle = '#b9f3ff';
+      ctx.beginPath();
+      ctx.arc(3.5, -14.5, 1.7, 0, Math.PI * 2);
+      ctx.arc(7.2, -14.5, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Rankose nešama švytinti pavogta Kelrodės žvaigždės šukė
+      const sx = 12;
+      const sy = -3 + Math.sin(t * 8) * 1.4;
+      const starGlow = ctx.createRadialGradient(sx, sy, 1, sx, sy, 13);
+      starGlow.addColorStop(0, 'rgba(255, 236, 150, 0.95)');
+      starGlow.addColorStop(1, 'rgba(246, 209, 114, 0)');
+      ctx.fillStyle = starGlow;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 13, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffe27a';
+      ctx.beginPath();
+      for (let i = 0; i < 5; i++) {
+        const oa = (i * 2 * Math.PI) / 5 - Math.PI / 2;
+        const ia = oa + Math.PI / 5;
+        const ox = sx + Math.cos(oa) * 6.5;
+        const oy = sy + Math.sin(oa) * 6.5;
+        const ix = sx + Math.cos(ia) * 3.0;
+        const iy = sy + Math.sin(ia) * 3.0;
+        if (i === 0) ctx.moveTo(ox, oy);
+        else ctx.lineTo(ox, oy);
+        ctx.lineTo(ix, iy);
+      }
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    function restoreStolenShardIfChasing() {
+      if (stolenShard && phase === 'chasing') {
+        stolenShard.stolenByShadow = false;
+      }
+      stolenShard = null;
+      route = [];
+      footprints = [];
+      wisps = [];
+      escapeTimer = 0;
+      reopenCooldown = 0;
+      cornerPauseTimer = 0;
+      if (phase === 'chasing') {
+        phase = 'armed';
+      }
+    }
+
+    return {
+      id: 'grinch-20-stolen-shard',
+      day: 21,
+      name: 'Pavogta šukė',
+      shortDescription:
+        'Radus Šukę #10, ją pagriebia paslaptingas šešėlis ir pasprunka – pasivyk jį, kad sužinotum, kas jis ir atsiimtum šukę.',
+      enabled: true,
+
+      init() {
+        phase = 'armed';
+        stolenShard = null;
+        route = [];
+        routeIndex = 0;
+        clampRect = null;
+        footprints = [];
+        wisps = [];
+        escapeTimer = 0;
+        reopenCooldown = 0;
+        cornerPauseTimer = 0;
+      },
+
+      reset(context, reason = 'restart') {
+        if (reason === 'restart') {
+          if (stolenShard) stolenShard.stolenByShadow = false;
+          phase = 'armed';
+          stolenShard = null;
+          route = [];
+          footprints = [];
+          wisps = [];
+          escapeTimer = 0;
+          reopenCooldown = 0;
+          cornerPauseTimer = 0;
+        } else {
+          // Checkpoint grąžinimo metu jei gaudynės buvo nebaigtos – saugiai grąžiname šukę į vietą
+          restoreStolenShardIfChasing();
+        }
+      },
+
+      onDisable() {
+        // Išjungus 20-ąjį trukdį gaudynių metu – šešėlis išnyksta, o Šukė #10 saugiai grąžinama į vietą
+        restoreStolenShardIfChasing();
+      },
+
+      isChasing() {
+        return phase === 'chasing';
+      },
+
+      getShadowPosition() {
+        return phase === 'chasing' ? { x: shadow.x, y: shadow.y } : null;
+      },
+
+      getActiveStatus() {
+        if (phase === 'chasing') {
+          return 'Paslaptingas šešėlis pabėgo su Šuke #10! Pasek pėdsakus ir pasivyk jį.';
+        }
+        return null;
+      },
+
+      interceptShardPickup(shard, context) {
+        if (phase !== 'armed' || !shard || shard.collected) return false;
+        const targetId = resolveTargetShardId(context);
+        if (shard.id !== targetId) return false;
+
+        const cfg = (context && context.config && context.config.STOLEN_SHARD) || {};
+        phase = 'chasing';
+        stolenShard = shard;
+        shard.stolenByShadow = true;
+        shadow.x = shard.x;
+        shadow.y = shard.y;
+        shadow.facingX = shard.x >= context.player.x ? 1 : -1;
+        shadow.runCycle = 0;
+        route = buildChaseRoute(shard, context);
+        escapeTimer = cfg.escapeGrace || 0.75;
+        reopenCooldown = 0;
+        cornerPauseTimer = 0;
+        footprints = [];
+        wisps = [];
+        spawnSmokeBurst(shard.x, shard.y, 16);
+
+        const toastMsg =
+          shard.id === 10
+            ? cfg.chaseToast || 'Paslaptingas šešėlis pagriebė Šukę #10 ir paspruko! Pasek jo pėdsakus ir pasivyk!'
+            : `Paslaptingas šešėlis pagriebė Šukę #${shard.id} ir paspruko! Pasek jo pėdsakus ir pasivyk!`;
+        if (typeof context.showToast === 'function') {
+          context.showToast(toastMsg, 'warning');
+        }
+        return true;
+      },
+
+      update(dt, context) {
+        // Atnaujiname daleles ir pėdsakus
+        for (let i = wisps.length - 1; i >= 0; i--) {
+          const w = wisps[i];
+          w.x += w.vx * dt;
+          w.y += w.vy * dt;
+          w.life -= dt;
+          if (w.life <= 0) wisps.splice(i, 1);
+        }
+        for (let i = footprints.length - 1; i >= 0; i--) {
+          footprints[i].life -= dt;
+          if (footprints[i].life <= 0) footprints.splice(i, 1);
+        }
+
+        if (phase !== 'chasing' || !stolenShard) return;
+
+        const cfg = (context && context.config && context.config.STOLEN_SHARD) || {};
+        const player = context.player;
+
+        if (escapeTimer > 0) escapeTimer = Math.max(0, escapeTimer - dt);
+        if (reopenCooldown > 0) reopenCooldown = Math.max(0, reopenCooldown - dt);
+
+        if (cornerPauseTimer > 0) {
+          cornerPauseTimer = Math.max(0, cornerPauseTimer - dt);
+          shadow.facingX = player.x >= shadow.x ? 1 : -1;
+        } else if (route.length > 0) {
+          const wp = route[routeIndex];
+          const dx = wp.x - shadow.x;
+          const dy = wp.y - shadow.y;
+          const dist = Math.hypot(dx, dy);
+
+          // Prideriname šešėlio greitį, kad jis visada būtų pasivejamas net jei veikėjas šiek tiek sulėtintas
+          const basePlayerSpeed = (context.config && context.config.PLAYER_BASE_SPEED) || 175;
+          const speedMult = (context.game && context.game.currentSpeedMultiplier) || 1.0;
+          const maxFairSpeed = Math.max(82, basePlayerSpeed * speedMult * 0.84);
+          const moveSpeed = Math.min(cfg.shadowSpeed || 138, maxFairSpeed);
+
+          if (dist <= 16) {
+            shadow.x = wp.x;
+            shadow.y = wp.y;
+            routeIndex = (routeIndex + 1) % route.length;
+            cornerPauseTimer = cfg.cornerPause || 0.3;
+          } else {
+            const nx = shadow.x + (dx / dist) * moveSpeed * dt;
+            const ny = shadow.y + (dy / dist) * moveSpeed * dt;
+            if (clampRect) {
+              shadow.x = Math.max(clampRect.x, Math.min(clampRect.x + clampRect.w, nx));
+              shadow.y = Math.max(clampRect.y, Math.min(clampRect.y + clampRect.h, ny));
+            } else {
+              shadow.x = nx;
+              shadow.y = ny;
+            }
+            shadow.facingX = dx >= 0 ? 1 : -1;
+            shadow.runCycle += dt * 13.5;
+
+            footprintTimer -= dt;
+            if (footprintTimer <= 0) {
+              footprintTimer = 0.16;
+              footprints.push({
+                x: shadow.x,
+                y: shadow.y + 12,
+                angle: Math.atan2(dy, dx),
+                life: 3.4,
+                maxLife: 3.4,
+              });
+            }
+
+            wispTimer -= dt;
+            if (wispTimer <= 0) {
+              wispTimer = 0.12;
+              wisps.push({
+                x: shadow.x + (Math.random() - 0.5) * 10,
+                y: shadow.y - 4 + (Math.random() - 0.5) * 10,
+                vx: (Math.random() - 0.5) * 14,
+                vy: -14 - Math.random() * 14,
+                r: 2.2 + Math.random() * 2.2,
+                life: 0.45,
+                maxLife: 0.45,
+                isGold: Math.random() < 0.45,
+              });
+            }
+          }
+        }
+
+        // Patikriname ar veikėjas pasivijo šešėlį
+        const distPlayer = Math.hypot(player.x - shadow.x, player.y - shadow.y);
+        if (escapeTimer <= 0 && reopenCooldown <= 0 && distPlayer <= (cfg.catchRadius || 42) + player.radius * 0.4) {
+          if (typeof context.openStolenShardModal === 'function') {
+            const targetShard = stolenShard;
+            context.openStolenShardModal(
+              targetShard,
+              () => {
+                // Paspaudus „Atsiimti šukę“ (1 -> 2 skaidrė)
+                phase = 'resolved';
+                if (targetShard) targetShard.stolenByShadow = false;
+                stolenShard = null;
+                route = [];
+                footprints = [];
+                spawnSmokeBurst(shadow.x, shadow.y, 18);
+              },
+              () => {
+                // Jei uždaryta su ESC 1-ojoje skaidrėje – suteikiame trumpą 1.2 s tarpą prieš pakartotinį atidarymą
+                reopenCooldown = 1.2;
+              }
+            );
+          }
+        }
+      },
+
+      renderUnderPlayer(ctx) {
+        if (footprints.length === 0) return;
+        for (const fp of footprints) {
+          const alpha = Math.max(0, (fp.life / fp.maxLife) * 0.58);
+          ctx.save();
+          ctx.translate(fp.x, fp.y);
+          ctx.rotate(fp.angle);
+          ctx.fillStyle = `rgba(98, 178, 224, ${alpha.toFixed(3)})`;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 5.2, 2.7, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      },
+
+      renderOverPlayer(ctx, context) {
+        const t = context.game ? context.game.elapsedVisualTime : 0;
+
+        // Šešėlio dūmelio ir auksinės šukės kibirkštėlės
+        for (const w of wisps) {
+          const alpha = Math.max(0, w.life / w.maxLife);
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = w.isGold ? '#ffe07d' : '#4f73a8';
+          ctx.beginPath();
+          ctx.arc(w.x, w.y, w.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        if (phase !== 'chasing') return;
+
+        drawShadowFigure(ctx, shadow.x, shadow.y, shadow.facingX, shadow.runCycle, t);
+
+        // Krypties rodyklė aplink veikėją link pabėgusio šešėlio
+        if (context.player) {
+          const p = context.player;
+          const dx = shadow.x - p.x;
+          const dy = shadow.y - p.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 78) {
+            const ang = Math.atan2(dy, dx);
+            const r = 46;
+            const ax = p.x + Math.cos(ang) * r;
+            const ay = p.y + Math.sin(ang) * r;
+            ctx.save();
+            ctx.translate(ax, ay);
+            ctx.rotate(ang);
+            ctx.fillStyle = '#ffe27a';
+            ctx.strokeStyle = '#1b2b4a';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(9, 0);
+            ctx.lineTo(-5, -6);
+            ctx.lineTo(-2, 0);
+            ctx.lineTo(-5, 6);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+      },
+    };
+  }
+
   /**
    * Užregistruoja visus šiuo metu įgyvendintus Grinčo trukdžius.
    * Kiekvienas naujas trukdis pridedamas čia vienu `manager.register(...)` skambučiu.
@@ -8562,6 +9046,7 @@
     manager.register(createOrnamentAvalancheSabotage());
     manager.register(createGrinchDogSabotage());
     manager.register(createEnchantedClockSabotage());
+    manager.register(createStolenShardSabotage());
   }
 
   StolenStar.SabotageManager = SabotageManager;

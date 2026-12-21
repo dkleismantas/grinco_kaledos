@@ -851,6 +851,15 @@ body {
   background: rgba(255, 138, 66, 0.16);
 }
 
+.story-card.is-stolen-shard {
+  border-color: rgba(120, 198, 255, 0.62);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.7), inset 0 0 26px rgba(98, 178, 240, 0.12);
+}
+
+.story-card.is-stolen-shard .story-badge {
+  color: #9ad8ff;
+}
+
 .typewriter-cursor {
   display: inline-block;
   margin-left: 2px;

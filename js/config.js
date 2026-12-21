@@ -294,17 +294,6 @@
         h: 32,
       },
       {
-        id: 'mound-bridge',
-        label: 'Griūvantis ledo tiltas',
-        orientation: 'vertical',
-        shape: 'rect',
-        jumpable: true,
-        x: 1780,
-        y: 714,
-        w: 34,
-        h: 132,
-      },
-      {
         id: 'mound-bridge-entry',
         label: 'Prieiga prie tilto',
         orientation: 'vertical',
@@ -721,6 +710,42 @@
       startWarning: 'Grinčas užbūrė laikrodį – laikas bėga 2× greičiau! Surask ir pataisyk laikrodį.',
     },
 
+    // 20 trukdis – Pavogta šukė (radus Šukę #10 ją pagriebia paslaptingas šešėlis; pasivijus paaiškėja, kad tai elfas)
+    STOLEN_SHARD: {
+      targetShardId: 10, // Pririšta prie Šukės #10 ant Griūvančio ledo tilto (su saugiu fallback jei nerandama)
+      shadowSpeed: 138, // Šiek tiek lėtesnis nei bazinis veikėjo greitis (175 px/s), kad būtų realu pasivyti
+      catchRadius: 42, // Atstumas, kuriame veikėjas pagauna bėgantį šešėlį
+      escapeGrace: 0.75, // Trumpas pradžios langas, kad šešėlis spėtų atšokti nuo veikėjo
+      cornerPause: 0.3, // Trumpas stabtelėjimas ties posūkio tašku (tarsi atsisukant per petį)
+      worldMargin: 125,
+      // Saugūs tilto maršruto taškai (neišbėga į bedugnę, už užrakintų vartų ar sniego senio užtvaros)
+      bridgeBounds: { x: 1475, y: 738, w: 700, h: 86 },
+      bridgeWaypoints: [
+        { x: 2100, y: 750 },
+        { x: 2160, y: 808 },
+        { x: 1940, y: 816 },
+        { x: 1640, y: 746 },
+        { x: 1485, y: 804 },
+        { x: 1700, y: 815 },
+        { x: 2020, y: 748 },
+      ],
+      elfWhisper: '„Kalėdų Senelis liepė jos neatiduoti.“',
+      chaseToast: 'Paslaptingas šešėlis pagriebė Šukę #10 ir paspruko! Pasek jo pėdsakus ir pasivyk!',
+    },
+
+    // Griūvančio ledo tilto mechanika (nejudant ant tilto: 1 s įskilimas -> dar 1 s lūžis -> -1 snaigė)
+    ICE_BRIDGE_COLLAPSE: {
+      crackDelay: 1.0, // Po kiek sekundžių nejudant ledas įskyla (s)
+      collapseDelay: 1.0, // Po kiek dar sekundžių (iš viso 2 s) ledas įlūžta (s)
+      moveResetDist: 0.65, // Minimalus judėjimo pokytis kadre, iškart nunulinantis laikmatį (px)
+      safeGraceAfterFall: 2.2, // Saugumo langas grąžinus į tilto pradžią (s)
+      holeDuration: 3.5, // Kiek sekundžių matoma įlūžusi properša ant tilto (s)
+      westInset: 58, // Saugus tarpas nuo Sniego senio užtvaros tilto vakarinėje pradžioje (px, unscaled)
+      eastInset: 18, // Saugus tarpas nuo tilto rytinio krašto (px, unscaled)
+      westReturnPos: { x: 1330, y: 780 }, // Saugi tilto pradžia vakarų pusėje (prieš tiltą)
+      eastReturnPos: { x: 2208, y: 780 }, // Saugi tilto pradžia rytų pusėje (jei įžengta iš olos pusės)
+    },
+
     // 5 šiaurės zonos pagal GAME_SPEC.md (praplėsta erdvė 3300×2200)
     ZONES: [
       {
@@ -942,7 +967,7 @@
       },
       {
         id: 5,
-        enabledInMvp: false,
+        enabledInMvp: true,
         zoneId: 'workshop',
         zoneName: 'Kalėdų Senelio dirbtuvių apylinkės',
         x: 1080,
@@ -1007,7 +1032,7 @@
       },
       {
         id: 10,
-        enabledInMvp: false,
+        enabledInMvp: true,
         zoneId: 'ice_bridge',
         zoneName: 'Griūvantis ledo tiltas',
         x: 1815,
@@ -1292,6 +1317,16 @@
     for (const sh of cfg.SHARDS || []) scalePoint(sh);
     if (cfg.ENCHANTED_CLOCK && cfg.ENCHANTED_CLOCK.pos) {
       scalePoint(cfg.ENCHANTED_CLOCK.pos);
+    }
+    if (cfg.STOLEN_SHARD) {
+      if (cfg.STOLEN_SHARD.bridgeBounds) scaleRect(cfg.STOLEN_SHARD.bridgeBounds);
+      for (const wp of cfg.STOLEN_SHARD.bridgeWaypoints || []) scalePoint(wp);
+    }
+    if (cfg.ICE_BRIDGE_COLLAPSE) {
+      scalePoint(cfg.ICE_BRIDGE_COLLAPSE.westReturnPos);
+      scalePoint(cfg.ICE_BRIDGE_COLLAPSE.eastReturnPos);
+      cfg.ICE_BRIDGE_COLLAPSE.westInset = sc(cfg.ICE_BRIDGE_COLLAPSE.westInset || 58);
+      cfg.ICE_BRIDGE_COLLAPSE.eastInset = sc(cfg.ICE_BRIDGE_COLLAPSE.eastInset || 18);
     }
   }
 

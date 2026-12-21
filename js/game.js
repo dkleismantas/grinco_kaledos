@@ -107,6 +107,61 @@
             <circle cx="490" cy="54" r="1.3" fill="#fff"/>
           </svg>
         `;
+      case 'stolen_shard_elf':
+        return `
+          <svg viewBox="0 0 540 150" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="elfSky" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#081326"/>
+                <stop offset="100%" stop-color="#152b48"/>
+              </linearGradient>
+              <radialGradient id="elfShardGlow" cx="56%" cy="62%" r="30%">
+                <stop offset="0%" stop-color="#ffe27a" stop-opacity="0.72"/>
+                <stop offset="100%" stop-color="#ffe27a" stop-opacity="0"/>
+              </radialGradient>
+            </defs>
+            <rect width="540" height="150" fill="url(#elfSky)"/>
+            <rect width="540" height="150" fill="url(#elfShardGlow)"/>
+            <!-- Ice bridge deck & railing -->
+            <rect x="0" y="114" width="540" height="36" fill="#3a6d96"/>
+            <line x1="0" y1="114" x2="540" y2="114" stroke="#9ad8ff" stroke-width="2.5"/>
+            <line x1="60" y1="90" x2="60" y2="114" stroke="#6aa9d6" stroke-width="4"/>
+            <line x1="160" y1="90" x2="160" y2="114" stroke="#6aa9d6" stroke-width="4"/>
+            <line x1="380" y1="90" x2="380" y2="114" stroke="#6aa9d6" stroke-width="4"/>
+            <line x1="480" y1="90" x2="480" y2="114" stroke="#6aa9d6" stroke-width="4"/>
+            <line x1="0" y1="94" x2="540" y2="94" stroke="#7fc3ee" stroke-width="3" opacity="0.65"/>
+            <!-- Startled workshop elf holding the glowing shard -->
+            <g transform="translate(260, 82)">
+              <!-- Shadow cloak behind shoulders -->
+              <path d="M-28 46 Q-32 4 -12 -14 L12 -14 Q34 6 28 46 Z" fill="#182742" stroke="#5a8bbd" stroke-width="1.5"/>
+              <!-- Green elf tunic & belt -->
+              <path d="M-18 46 L-14 4 L14 4 L18 46 Z" fill="#2b6b4f"/>
+              <rect x="-16" y="22" width="32" height="6" rx="2" fill="#2a1a10"/>
+              <rect x="-4" y="21" width="8" height="8" rx="1.5" fill="#f0c259"/>
+              <!-- Pointed elf ears -->
+              <polygon points="-14,-10 -26,-16 -14,-2" fill="#f1cfb0"/>
+              <polygon points="14,-10 26,-16 14,-2" fill="#f1cfb0"/>
+              <!-- Head & nervous eyes -->
+              <circle cx="0" cy="-10" r="14" fill="#f4d4b6"/>
+              <circle cx="-5" cy="-11" r="2.2" fill="#162235"/>
+              <circle cx="5" cy="-11" r="2.2" fill="#162235"/>
+              <path d="M-4 -3 Q0 -5 4 -3" fill="none" stroke="#8a5a44" stroke-width="1.8" stroke-linecap="round"/>
+              <!-- Pointed green elf cap with white fur trim & gold bell -->
+              <path d="M-16 -18 Q-12 -42 18 -46 Q10 -28 16 -18 Z" fill="#236646"/>
+              <ellipse cx="0" cy="-18" rx="16.5" ry="4.5" fill="#eef6ff"/>
+              <circle cx="19" cy="-46" r="3.6" fill="#f6d172"/>
+              <!-- Glowing Star Shard #10 held in hands -->
+              <g transform="translate(26, 12)">
+                <polygon points="0,-16 4.5,-5 16,-4 7,3.5 10,15 0,8.5 -10,15 -7,3.5 -16,-4 -4.5,-5" fill="#ffe27a" stroke="#fff7d1" stroke-width="1.4"/>
+              </g>
+            </g>
+            <!-- Stars in night sky -->
+            <circle cx="95" cy="24" r="1.6" fill="#fff"/>
+            <circle cx="185" cy="38" r="1.4" fill="#cfeaff"/>
+            <circle cx="375" cy="28" r="1.8" fill="#fff"/>
+            <circle cx="455" cy="44" r="1.5" fill="#ffe8a3"/>
+          </svg>
+        `;
       case 'workshop_tracks':
         return `
           <svg viewBox="0 0 540 150" xmlns="http://www.w3.org/2000/svg">
@@ -426,6 +481,7 @@
       this.lives = CONFIG.MAX_LIVES;
       this.invulnerableTimer = 0;
       this.currentSpeedMultiplier = 1.0;
+      this.resetBridgeCollapseState();
 
       this.player = {
         x: CONFIG.PLAYER_START.x,
@@ -549,6 +605,7 @@
         openClockModal: (opts) => this.openClockModal(opts),
         closeClockModal: () => this.closeClockModal(),
         openFakeShardModal: (fakeShard, isReplayReview) => this.openFakeShardModal(fakeShard, isReplayReview),
+        openStolenShardModal: (shard, onClaimed, onCancel) => this.openStolenShardModal(shard, onClaimed, onCancel),
       };
     }
 
@@ -627,7 +684,7 @@
           if (this.typewriter.visibleChars < this.typewriter.fullText.length) {
             this.completeTypewriterImmediately();
           } else {
-            this.closeStoryCard();
+            this.handleStoryContinue();
           }
         }
       });
@@ -684,7 +741,7 @@
       // Istorijos kortelės valdikliai
       this.ui.storyTextBox.addEventListener('click', () => this.completeTypewriterImmediately());
       this.ui.btnStorySkip.addEventListener('click', () => this.completeTypewriterImmediately());
-      this.ui.btnStoryContinue.addEventListener('click', () => this.closeStoryCard());
+      this.ui.btnStoryContinue.addEventListener('click', () => this.handleStoryContinue());
 
       this.ui.btnStoryTypeSound.addEventListener('click', () => {
         const enabled = this.audio.toggleTypewriterSound();
@@ -980,6 +1037,9 @@
 
       // 19 trukdis – Užburto laikrodžio vieta apžvalginiame žemėlapyje
       this.drawClockMapMarker(ctx, scaleX, scaleY, 6.2);
+
+      // 20 trukdis – Pabėgusio šešėlio su pavogta šuke žymeklis apžvalginiame žemėlapyje
+      this.drawStolenShadowMapMarker(ctx, scaleX, scaleY, 5.4);
 
       // Veikėjo dabartinė pozicija
       const px = this.player.x * scaleX;
@@ -1690,12 +1750,268 @@
       }
 
       this.currentZone = this.findZoneAt(this.player.x, this.player.y);
+      this.resetBridgeCollapseState();
       this.sabotageManager.resetAll(this.getSabotageContext(), 'checkpoint');
       this.audio.playRespawn();
       this.showToast(
         `Prarastos visos 3 snaigės! Grįžta į „${cp.name}“ — laikas atsuktas į ${formatCountdown(this.remainingTime)}.`,
         'warning'
       );
+    }
+
+    /* ======================================================================
+       GRIŪVANČIO LEDO TILTO MECHANIKA (2 s įskilimas -> dar 2 s lūžis)
+       ====================================================================== */
+
+    resetBridgeCollapseState() {
+      this.bridgeCollapse = {
+        stillTime: 0,
+        cracked: false,
+        entrySide: 'west',
+        safeGraceTimer: 0,
+        lastX: null,
+        lastY: null,
+        collapsedHoles: [],
+        iceShards: [],
+      };
+    }
+
+    getActiveBridgeDeckRect() {
+      const bridge = (CONFIG.TERRAIN_FEATURES || []).find((f) => f.type === 'bridge');
+      if (!bridge) return null;
+      const cfg = CONFIG.ICE_BRIDGE_COLLAPSE || {};
+      const westInset = cfg.westInset || 87;
+      const eastInset = cfg.eastInset || 27;
+      return {
+        x1: bridge.x + westInset,
+        x2: bridge.x + bridge.w - eastInset,
+        y1: bridge.y,
+        y2: bridge.y + bridge.h,
+      };
+    }
+
+    updateIceBridgeCollapse(dt) {
+      const bc = this.bridgeCollapse;
+      if (!bc) return;
+      const cfg = CONFIG.ICE_BRIDGE_COLLAPSE || {};
+      const crackDelay = cfg.crackDelay || 1.0;
+      const collapseDelay = cfg.collapseDelay || 1.0;
+      const totalDelay = crackDelay + collapseDelay;
+      const moveResetDist = cfg.moveResetDist || 0.65;
+
+      if (bc.safeGraceTimer > 0) {
+        bc.safeGraceTimer = Math.max(0, bc.safeGraceTimer - dt);
+      }
+
+      // Atnaujiname įlūžusias properšas ir skrendančias ledo šukes
+      for (let i = bc.collapsedHoles.length - 1; i >= 0; i--) {
+        bc.collapsedHoles[i].remaining -= dt;
+        if (bc.collapsedHoles[i].remaining <= 0) {
+          bc.collapsedHoles.splice(i, 1);
+        }
+      }
+      for (let i = bc.iceShards.length - 1; i >= 0; i--) {
+        const s = bc.iceShards[i];
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        s.vy += 120 * dt;
+        s.life -= dt;
+        if (s.life <= 0) bc.iceShards.splice(i, 1);
+      }
+
+      const deck = this.getActiveBridgeDeckRect();
+      if (!deck) return;
+
+      const p = this.player;
+      const onBridge = p.x >= deck.x1 && p.x <= deck.x2 && p.y >= deck.y1 && p.y <= deck.y2;
+
+      if (!onBridge) {
+        if (p.y >= deck.y1 - 90 && p.y <= deck.y2 + 90) {
+          bc.entrySide = p.x > deck.x2 ? 'east' : 'west';
+        }
+        bc.stillTime = 0;
+        bc.cracked = false;
+        bc.lastX = p.x;
+        bc.lastY = p.y;
+        return;
+      }
+
+      const movedDist = bc.lastX !== null && bc.lastY !== null ? Math.hypot(p.x - bc.lastX, p.y - bc.lastY) : 0;
+      bc.lastX = p.x;
+      bc.lastY = p.y;
+
+      // Vos tik veikėjas pajuda (arba pašoka / turi saugumo langą), laikmatis ir įtrūkimai iškart nusinulina
+      if (movedDist > moveResetDist || p.isJumping || bc.safeGraceTimer > 0) {
+        bc.stillTime = 0;
+        bc.cracked = false;
+        return;
+      }
+
+      // Veikėjas stovi nejudėdamas ant ledo tilto
+      bc.stillTime += dt;
+
+      // Po 1 s: ledas įskyla
+      if (!bc.cracked && bc.stillTime >= crackDelay) {
+        bc.cracked = true;
+        this.screenShakeTime = Math.max(this.screenShakeTime, 0.22);
+        this.showToast('Po kojomis įskilo ledo tiltas! Judėk, kitaip už 1 sek. įlūši!', 'warning');
+      }
+
+      // Po dar 2 s (iš viso 4 s): ledas įlūžta ir veikėjas krinta į bedugnę
+      if (bc.stillTime >= totalDelay) {
+        const holeX = p.x;
+        const holeY = p.y;
+        bc.collapsedHoles.push({
+          x: holeX,
+          y: holeY,
+          r: 34,
+          remaining: cfg.holeDuration || 3.5,
+          maxDuration: cfg.holeDuration || 3.5,
+        });
+        for (let i = 0; i < 16; i++) {
+          const ang = (Math.PI * 2 * i) / 16 + (Math.random() - 0.5) * 0.25;
+          const spd = 40 + Math.random() * 95;
+          bc.iceShards.push({
+            x: holeX,
+            y: holeY,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd - 36,
+            size: 3 + Math.random() * 3.5,
+            life: 0.55 + Math.random() * 0.3,
+            maxLife: 0.85,
+          });
+        }
+
+        bc.stillTime = 0;
+        bc.cracked = false;
+        this.screenShakeTime = Math.max(this.screenShakeTime, 0.36);
+
+        const livesBefore = this.lives;
+        this.invulnerableTimer = 0;
+        this.damagePlayer(1, 'Griūvantis ledo tiltas');
+
+        // Jei snaigių dar liko – grąžiname į saugią tilto pradžią su trumpu saugumo langu
+        if (livesBefore > 1 && this.lives > 0) {
+          const returnPos =
+            bc.entrySide === 'east'
+              ? cfg.eastReturnPos || { x: 3312, y: 1170 }
+              : cfg.westReturnPos || { x: 1995, y: 1170 };
+          p.x = returnPos.x;
+          p.y = returnPos.y;
+          p.vx = 0;
+          p.vy = 0;
+          p.isJumping = false;
+          p.jumpTimer = 0;
+          p.jumpHeight = 0;
+          bc.safeGraceTimer = cfg.safeGraceAfterFall || 2.2;
+          bc.lastX = p.x;
+          bc.lastY = p.y;
+          this.showToast(
+            `Ledo tiltas įlūžo! Prarasta 1 snaigė (${this.lives}/${CONFIG.MAX_LIVES}) – grįžta į tilto pradžią.`,
+            'warning'
+          );
+        }
+      }
+    }
+
+    renderIceBridgeCollapse(ctx) {
+      const bc = this.bridgeCollapse;
+      if (!bc) return;
+      const cfg = CONFIG.ICE_BRIDGE_COLLAPSE || {};
+      const crackDelay = cfg.crackDelay || 1.0;
+      const collapseDelay = cfg.collapseDelay || 1.0;
+
+      // 1. Įlūžusios tamsios bedugnės properšos ant tilto
+      for (const hole of bc.collapsedHoles) {
+        const alpha = clamp(hole.remaining / Math.min(1.0, hole.maxDuration), 0, 1);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(hole.x, hole.y);
+
+        // Tamsi bedugnė po ledu
+        ctx.fillStyle = '#040a14';
+        ctx.beginPath();
+        const pts = 9;
+        for (let i = 0; i < pts; i++) {
+          const a = (i * Math.PI * 2) / pts;
+          const rr = hole.r * (i % 2 === 0 ? 1.0 : 0.78);
+          const hx = Math.cos(a) * rr;
+          const hy = Math.sin(a) * rr * 0.82;
+          if (i === 0) ctx.moveTo(hx, hy);
+          else ctx.lineTo(hx, hy);
+        }
+        ctx.closePath();
+        ctx.fill();
+
+        // Aštrus šviesus lūžio kraštas
+        ctx.strokeStyle = 'rgba(184, 232, 255, 0.85)';
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 2. Aktyvus įtrūkimų tinklas ir 2 s įspėjimo žiedas po stovinčiu veikėju
+      if (bc.cracked && bc.stillTime >= crackDelay) {
+        const progress = clamp((bc.stillTime - crackDelay) / collapseDelay, 0, 1);
+        const p = this.player;
+        const pulse = 0.5 + 0.5 * Math.sin(this.elapsedVisualTime * (9 + progress * 10));
+
+        ctx.save();
+        ctx.translate(p.x, p.y + 8);
+
+        // Švytintis įspėjimo šešėlis po kojomis
+        const warnGlow = ctx.createRadialGradient(0, 0, 4, 0, 0, 44 + progress * 14);
+        warnGlow.addColorStop(0, `rgba(110, 212, 255, ${(0.25 + progress * 0.35).toFixed(2)})`);
+        warnGlow.addColorStop(0.65, `rgba(255, 118, 72, ${(0.12 + progress * 0.28).toFixed(2)})`);
+        warnGlow.addColorStop(1, 'rgba(255, 118, 72, 0)');
+        ctx.fillStyle = warnGlow;
+        ctx.beginPath();
+        ctx.arc(0, 0, 44 + progress * 14, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Spinduliniai ledo įtrūkimai (ilgėja artėjant prie 4 s lūžio)
+        const rays = 7;
+        const maxLen = 18 + progress * 24;
+        ctx.strokeStyle = `rgba(224, 246, 255, ${(0.72 + pulse * 0.28).toFixed(2)})`;
+        ctx.lineWidth = 1.6 + progress * 1.1;
+        ctx.lineCap = 'round';
+        for (let i = 0; i < rays; i++) {
+          const a = (i * Math.PI * 2) / rays + 0.3;
+          const midLen = maxLen * 0.52;
+          const mx = Math.cos(a + 0.14) * midLen;
+          const my = Math.sin(a + 0.14) * midLen * 0.78;
+          const ex = Math.cos(a - 0.08) * maxLen;
+          const ey = Math.sin(a - 0.08) * maxLen * 0.78;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(mx, my);
+          ctx.lineTo(ex, ey);
+          ctx.stroke();
+        }
+
+        // Užsipildantis lūžio grėsmės lankas aplink kojas
+        ctx.strokeStyle = progress > 0.65 ? '#ff7d54' : '#9ee5ff';
+        ctx.lineWidth = 2.8;
+        ctx.beginPath();
+        ctx.arc(0, 0, 26, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * progress);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 3. Skrendančios ledo šukės lūžio metu
+      for (const s of bc.iceShards) {
+        const alpha = Math.max(0, s.life / s.maxLife);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = '#d4f2ff';
+        ctx.beginPath();
+        ctx.moveTo(s.x, s.y - s.size);
+        ctx.lineTo(s.x + s.size * 0.8, s.y + s.size * 0.5);
+        ctx.lineTo(s.x - s.size * 0.7, s.y + s.size * 0.7);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
     }
 
     checkCheckpoints() {
@@ -1751,9 +2067,14 @@
 
     checkShardCollection() {
       for (const shard of this.shards) {
-        if (!shard.enabledInMvp || shard.collected) continue;
+        if (!shard.enabledInMvp || shard.collected || shard.stolenByShadow) continue;
         const dist = Math.hypot(this.player.x - shard.x, this.player.y - shard.y);
         if (dist <= CONFIG.SHARD_COLLECT_RADIUS) {
+          // 20 trukdis („Pavogta šukė“) gali perimti Šukės #10 paėmimą ir pradėti gaudynes
+          if (this.sabotageManager.interceptShardPickup(shard, this.getSabotageContext())) {
+            this.updateHud();
+            break;
+          }
           shard.collected = true;
           this.collectedClues.push(shard);
           this.collectedClues.sort((a, b) => a.id - b.id);
@@ -1777,12 +2098,16 @@
       this.audio.setBlizzardIntensity(0);
       this.audio.setMusicDucked(true);
       this.typewriter.activeShard = shard;
+      this.typewriter.stolenShardPending = null;
       this.typewriter.fullText = shard.storyText;
       this.typewriter.visibleChars = 0;
       this.typewriter.isReplayReview = isReplayReview;
 
       const cardEl = this.ui.modalStory ? this.ui.modalStory.querySelector('.story-card') : null;
-      if (cardEl) cardEl.classList.remove('is-fake-shard');
+      if (cardEl) {
+        cardEl.classList.remove('is-fake-shard');
+        cardEl.classList.remove('is-stolen-shard');
+      }
 
       this.ui.storyBadge.textContent = `Šukė #${shard.id} • ${shard.zoneName}`;
       this.ui.storyTitle.textContent = shard.title;
@@ -1811,6 +2136,85 @@
       }, CONFIG.TYPEWRITER_CHAR_MS);
     }
 
+    openStolenShardModal(shard, onClaimed, onCancel) {
+      if (!shard || !this.ui.modalStory) return;
+      this.stopTypewriter();
+      this.setActionPrompt(null);
+      this.keys.clear();
+
+      const cfg = CONFIG.STOLEN_SHARD || {};
+      this.state = GAME_STATE.STORY_CARD;
+      this.audio.setBlizzardIntensity(0);
+      this.audio.setMusicDucked(true);
+      this.typewriter.activeShard = shard;
+      this.typewriter.stolenShardPending = { shard, onClaimed, onCancel };
+      this.typewriter.fullText = cfg.elfWhisper || '„Kalėdų Senelis liepė jos neatiduoti.“';
+      this.typewriter.visibleChars = 0;
+      this.typewriter.isReplayReview = false;
+
+      const cardEl = this.ui.modalStory.querySelector('.story-card');
+      if (cardEl) {
+        cardEl.classList.remove('is-fake-shard');
+        cardEl.classList.add('is-stolen-shard');
+      }
+
+      this.ui.storyBadge.textContent = `🧝 Pavogta šukė • Šukė #${shard.id}`;
+      this.ui.storyTitle.textContent = 'Paslaptingas elfas';
+      this.ui.storyPausePill.textContent = '⏸ Laikmatis pristabdytas';
+      this.ui.storyIllustration.innerHTML = buildStoryIllustrationSvg('stolen_shard_elf');
+      this.ui.storyText.textContent = '';
+      this.ui.typewriterCursor.classList.remove('hidden');
+      this.ui.btnStorySkip.style.visibility = 'visible';
+      this.ui.btnStoryContinue.textContent = 'Atsiimti šukę';
+
+      this.ui.modalStory.classList.add('active');
+      this.updateHud();
+
+      this.typewriter.timerId = setInterval(() => {
+        this.typewriter.visibleChars += 1;
+        const nextChar = this.typewriter.fullText[this.typewriter.visibleChars - 1];
+        this.ui.storyText.textContent = this.typewriter.fullText.slice(0, this.typewriter.visibleChars);
+
+        if (nextChar && !/\s/.test(nextChar) && this.typewriter.visibleChars % 3 === 1) {
+          this.audio.playTypeTick();
+        }
+
+        if (this.typewriter.visibleChars >= this.typewriter.fullText.length) {
+          this.completeTypewriterImmediately();
+        }
+      }, CONFIG.TYPEWRITER_CHAR_MS);
+    }
+
+    handleStoryContinue() {
+      if (this.state !== GAME_STATE.STORY_CARD) return;
+
+      // Jei esame 20-ojo trukdžio 1-ojoje skaidrėje („Atsiimti šukę“) – įskaitome šukę ir tame pačiame modale perjungiame į 2-ąją skaidrę
+      if (this.typewriter.stolenShardPending) {
+        const { shard, onClaimed } = this.typewriter.stolenShardPending;
+        this.typewriter.stolenShardPending = null;
+
+        if (!shard.collected) {
+          shard.collected = true;
+          shard.stolenByShadow = false;
+          this.collectedClues.push(shard);
+          this.collectedClues.sort((a, b) => a.id - b.id);
+          const reward = (CONFIG.SCORE_REWARDS && CONFIG.SCORE_REWARDS.shard) || 50;
+          this.addScore(reward);
+          this.audio.playShardPickup();
+          this.renderSidebarClues();
+        }
+        if (typeof onClaimed === 'function') {
+          onClaimed();
+        }
+
+        // Perjungiame tą patį modalą į 2-ąją skaidrę – įprastą Šukės #10 istorijos maketą
+        this.openStoryCard(shard, false);
+        return;
+      }
+
+      this.closeStoryCard();
+    }
+
     openFakeShardModal(fakeShard, isReplayReview = false) {
       if (!fakeShard || !this.ui.modalStory) return;
       this.stopTypewriter();
@@ -1821,12 +2225,16 @@
       this.audio.setBlizzardIntensity(0);
       this.audio.setMusicDucked(true);
       this.typewriter.activeShard = null;
+      this.typewriter.stolenShardPending = null;
       this.typewriter.fullText = fakeShard.noteText;
       this.typewriter.visibleChars = 0;
       this.typewriter.isReplayReview = isReplayReview;
 
       const cardEl = this.ui.modalStory.querySelector('.story-card');
-      if (cardEl) cardEl.classList.add('is-fake-shard');
+      if (cardEl) {
+        cardEl.classList.remove('is-stolen-shard');
+        cardEl.classList.add('is-fake-shard');
+      }
 
       this.ui.storyBadge.textContent = `🪨 Netikra šukė • ${fakeShard.locationLabel}`;
       this.ui.storyTitle.textContent = fakeShard.noteTitle;
@@ -1876,11 +2284,23 @@
     closeStoryCard() {
       if (this.state !== GAME_STATE.STORY_CARD) return;
       this.stopTypewriter();
+      const pending = this.typewriter.stolenShardPending;
+      this.typewriter.stolenShardPending = null;
+
       this.ui.modalStory.classList.remove('active');
       if (document.activeElement && typeof document.activeElement.blur === 'function') {
         document.activeElement.blur();
       }
       this.audio.setMusicDucked(false);
+
+      // Jei uždaryta su ESC 1-ojoje skaidrėje (dar neatsiėmus pavogtos šukės) – grąžiname į gaudynes
+      if (pending && typeof pending.onCancel === 'function') {
+        pending.onCancel();
+        this.state = GAME_STATE.PLAYING;
+        this.lastModalClosedTime = this.elapsedVisualTime;
+        this.updateHud();
+        return;
+      }
 
       // Patikriname pergalės sąlygą (visos aktyvios MVP šukės surinktos)
       const activeShards = this.getActiveMvpShards();
@@ -2060,6 +2480,7 @@
       this.player.y += this.player.vy * dt;
 
       this.resolveWorldAndObstacleCollisions();
+      this.updateIceBridgeCollapse(dt);
 
       // Atnaujiname dabartinę zoną
       const nextZone = this.findZoneAt(this.player.x, this.player.y);
@@ -2390,6 +2811,7 @@
 
       this.renderZones(ctx);
       this.renderTerrainFeatures(ctx);
+      this.renderIceBridgeCollapse(ctx);
 
       const sabotageContext = this.getSabotageContext();
       this.sabotageManager.renderGround(ctx, sabotageContext);
@@ -2743,7 +3165,7 @@
 
     renderShards(ctx) {
       for (const shard of this.shards) {
-        if (!shard.enabledInMvp || shard.collected) continue;
+        if (!shard.enabledInMvp || shard.collected || shard.stolenByShadow) continue;
 
         const bob = Math.sin(this.elapsedVisualTime * 3.2 + shard.id) * 4;
         const rot = this.elapsedVisualTime * 0.9 + shard.id;
@@ -3097,7 +3519,7 @@
 
       // Dar nesurinktos aktyvios MVP šukės
       for (const shard of this.shards) {
-        if (!shard.enabledInMvp || shard.collected) continue;
+        if (!shard.enabledInMvp || shard.collected || shard.stolenByShadow) continue;
         ctx.fillStyle = '#f6d172';
         ctx.beginPath();
         ctx.arc(shard.x * scaleX, shard.y * scaleY, 3.2, 0, Math.PI * 2);
@@ -3106,6 +3528,9 @@
 
       // 19 trukdis – Užburto laikrodžio žymeklis mini žemėlapyje
       this.drawClockMapMarker(ctx, scaleX, scaleY, 4.2);
+
+      // 20 trukdis – Pabėgusio šešėlio žymeklis mini žemėlapyje
+      this.drawStolenShadowMapMarker(ctx, scaleX, scaleY, 3.8);
 
       // Veikėjo taškas
       ctx.fillStyle = '#ffffff';
@@ -3116,6 +3541,33 @@
       ctx.fill();
       ctx.stroke();
 
+      ctx.restore();
+    }
+
+    drawStolenShadowMapMarker(ctx, scaleX, scaleY, radius = 4.2) {
+      const sab20 = this.sabotageManager.sabotages.find((s) => s.id === 'grinch-20-stolen-shard');
+      if (!sab20 || !sab20.enabled || typeof sab20.getShadowPosition !== 'function') return;
+      const pos = sab20.getShadowPosition();
+      if (!pos) return;
+
+      const sx = pos.x * scaleX;
+      const sy = pos.y * scaleY;
+      const pulse = 0.5 + 0.5 * Math.sin((this.elapsedVisualTime || 0) * 6.5);
+
+      ctx.save();
+      ctx.strokeStyle = `rgba(255, 226, 122, ${(0.55 + pulse * 0.4).toFixed(2)})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(sx, sy, radius + 2 + pulse * 2.4, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = '#1b2c4c';
+      ctx.strokeStyle = '#ffe27a';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(sx, sy, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
       ctx.restore();
     }
 
