@@ -124,6 +124,28 @@
     }
 
     /**
+     * Informuoja aktyvius trukdžius, kai veikėjas staigiai teleportuojamas (pvz., per rūką ar mįslę).
+     */
+    notifyPlayerTeleported(context) {
+      for (const sabotage of this.sabotages) {
+        if (sabotage.enabled && typeof sabotage.onPlayerTeleported === 'function') {
+          sabotage.onPlayerTeleported(context);
+        }
+      }
+    }
+
+    /**
+     * Grąžina 21-ojo trukdžio („Susidūrimas su Grinču“) būseną esamiems olos pavojams koordinuoti.
+     */
+    getCaveFinaleState() {
+      const sab21 = this.sabotages.find((s) => s.id === 'grinch-21-grinch-finale');
+      if (!sab21 || !sab21.enabled || typeof sab21.getFinaleState !== 'function') {
+        return { enabled: false, active: false, surging: false, calmed: false };
+      }
+      return sab21.getFinaleState();
+    }
+
+    /**
      * Atnaujina visus aktyvius trukdžius kiekviename žaidimo kadre.
      */
     update(dt, context) {
@@ -643,9 +665,24 @@
         };
         const player = context.player;
         const obstacles = context.config.OBSTACLES || [];
+        const finale =
+          context.game && context.game.sabotageManager
+            ? context.game.sabotageManager.getCaveFinaleState()
+            : { active: false, surging: false, calmed: false };
+
+        if (finale.calmed) {
+          for (let i = icicles.length - 1; i >= 0; i--) {
+            if (icicles[i].x >= 3800) icicles.splice(i, 1);
+          }
+        }
 
         // Generuojame naujus varveklius tik tose zonose, kurios yra netoli veikėjo
         for (const zone of zones) {
+          const isCaveZone = zone.x >= 3800;
+          if (isCaveZone && finale.calmed) {
+            zoneTimers.delete(zone.id);
+            continue;
+          }
           const isNear = isPointInRect(zone, player.x, player.y, settings.activeMargin);
           if (!isNear) {
             zoneTimers.delete(zone.id);
@@ -653,7 +690,8 @@
           }
 
           let cooldown = zoneTimers.has(zone.id) ? zoneTimers.get(zone.id) : randRange(0.2, 0.45);
-          cooldown -= dt;
+          const rateMult = isCaveZone && finale.active && finale.surging ? 1.45 : 1.0;
+          cooldown -= dt * rateMult;
 
           if (cooldown <= 0) {
             const pt = pickTargetPoint(zone, player, obstacles);
@@ -1041,6 +1079,17 @@
           blindCooldownTimer = Math.max(0, blindCooldownTimer - dt);
         }
 
+        const finale =
+          context.game && context.game.sabotageManager
+            ? context.game.sabotageManager.getCaveFinaleState()
+            : { active: false, surging: false, calmed: false };
+        const inCave = player.x >= 3800 && player.y <= 2000;
+        if (finale.calmed && inCave) {
+          coals.length = 0;
+          blindTimer = 0;
+          return;
+        }
+
         // Kontroliniuose taškuose naujų anglių salvės nemetame
         const onSafeCheckpoint = isNearCheckpoint(
           player.x,
@@ -1050,7 +1099,8 @@
         );
 
         if (!onSafeCheckpoint) {
-          salvoTimer -= dt;
+          const rateMult = inCave && finale.active && finale.surging ? 1.45 : 1.0;
+          salvoTimer -= dt * rateMult;
           if (salvoTimer <= 0) {
             const count = Math.round(randRange(settings.salvoCountMin, settings.salvoCountMax));
             for (let i = 0; i < count; i++) {
@@ -1452,6 +1502,8 @@
 
       renderUnderPlayer(ctx, context) {
         const signs = context.config.INVERTED_SIGNS || [];
+        const settings = context.config.INVERTED_SIGN_SETTINGS || { triggerRadius: 72 };
+        const auraR = settings.triggerRadius || 72;
         const t = context.game.elapsedVisualTime;
 
         for (const sign of signs) {
@@ -1461,15 +1513,26 @@
           ctx.save();
           ctx.translate(sign.x, sign.y);
 
-          // Grinčo klastos aura ant žemės po ženklu
-          ctx.setLineDash([6, 5]);
-          ctx.lineDashOffset = t * 10;
+          // Grinčo klastos perimetras ant kelio (tiksliai atitinka suveikimo spindulį)
+          if (!onCooldown) {
+            const auraFill = ctx.createRadialGradient(0, 2, 10, 0, 2, auraR);
+            auraFill.addColorStop(0, `rgba(126, 224, 120, ${(0.16 + pulse * 0.08).toFixed(3)})`);
+            auraFill.addColorStop(0.75, `rgba(126, 224, 120, ${(0.07 + pulse * 0.04).toFixed(3)})`);
+            auraFill.addColorStop(1, 'rgba(126, 224, 120, 0)');
+            ctx.fillStyle = auraFill;
+            ctx.beginPath();
+            ctx.arc(0, 2, auraR, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          ctx.setLineDash([7, 6]);
+          ctx.lineDashOffset = t * 12;
           ctx.strokeStyle = onCooldown
-            ? 'rgba(160, 180, 198, 0.25)'
-            : `rgba(142, 232, 134, ${0.42 + pulse * 0.32})`;
+            ? 'rgba(160, 180, 198, 0.22)'
+            : `rgba(142, 232, 134, ${0.38 + pulse * 0.28})`;
           ctx.lineWidth = 2;
           ctx.beginPath();
-          ctx.arc(0, 2, 24, 0, Math.PI * 2);
+          ctx.arc(0, 2, auraR, 0, Math.PI * 2);
           ctx.stroke();
           ctx.setLineDash([]);
 
@@ -2086,6 +2149,13 @@
               player.isJumping = false;
               player.jumpTimer = 0;
               player.jumpHeight = 0;
+              if (
+                context.game &&
+                context.game.sabotageManager &&
+                typeof context.game.sabotageManager.notifyPlayerTeleported === 'function'
+              ) {
+                context.game.sabotageManager.notifyPlayerTeleported(context);
+              }
             }
           }
         }
@@ -2851,8 +2921,13 @@
         }
 
         // Tikriname, ar veikėjas pateko į kurį nors žalio rūko debesį
+        const finale =
+          context.game && context.game.sabotageManager
+            ? context.game.sabotageManager.getCaveFinaleState()
+            : { enabled: false, active: false, surging: false, calmed: false };
         if (teleportCooldown <= 0) {
           for (const cloud of clouds) {
+            if (cloud.isCaveFinaleFog && (!finale.enabled || finale.calmed)) continue;
             const pos = getCloudPosition(cloud, t);
             const dist = Math.hypot(player.x - pos.x, player.y - pos.y);
             if (dist <= cloud.r * 0.88 + player.radius * 0.45) {
@@ -2876,6 +2951,13 @@
               }
               if (context.game && typeof context.game.updateCamera === 'function') {
                 context.game.updateCamera(1);
+              }
+              if (
+                context.game &&
+                context.game.sabotageManager &&
+                typeof context.game.sabotageManager.notifyPlayerTeleported === 'function'
+              ) {
+                context.game.sabotageManager.notifyPlayerTeleported(context);
               }
               if (context.game && context.game.audio && typeof context.game.audio.playTone === 'function') {
                 context.game.audio.playTone(540, 0.12, 'sine', 0.06, 0);
@@ -2905,9 +2987,14 @@
       renderOverPlayer(ctx, context) {
         const clouds = (context && context.config && context.config.GREEN_FOG_CLOUDS) || [];
         const t = context && context.game ? context.game.elapsedVisualTime : 0;
+        const finale =
+          context && context.game && context.game.sabotageManager
+            ? context.game.sabotageManager.getCaveFinaleState()
+            : { enabled: false, active: false, surging: false, calmed: false };
 
         // Rūko debesys piešiami virš eglučių kronų ir šlaito, kad niekada nelįstų po atskiromis eglėmis ir neturėtų siūlių
         for (const cloud of clouds) {
+          if (cloud.isCaveFinaleFog && (!finale.enabled || finale.calmed)) continue;
           const pos = getCloudPosition(cloud, t);
           const pulse = 0.5 + 0.5 * Math.sin(t * 2.6 + (cloud.phase || 0));
 
@@ -3107,7 +3194,14 @@
         }
 
         // 3. Šikšnosparnių elgsena (su šviesa bėga, be šviesos saugo olą ir daro žalą)
+        const finale =
+          context.game && context.game.sabotageManager
+            ? context.game.sabotageManager.getCaveFinaleState()
+            : { active: false, surging: false, calmed: false };
         const hasLight = lanternTimer > 0;
+        const batSurge = finale.active && finale.surging && !hasLight;
+        const effAggroR = batSurge ? settings.batAggroRadius * 1.35 : settings.batAggroRadius;
+        const effChaseSpeed = batSurge ? settings.batChaseSpeed * 1.28 : settings.batChaseSpeed;
         const fleeThreshold = settings.lightRadius + 38;
         const caveZone = (context.config.ZONES || []).find((z) => z.id === 'grinch_cave');
         const caveBounds = caveZone ? caveZone.bounds : { x: 2180, y: 0, w: 1120, h: 1140 };
@@ -3129,8 +3223,8 @@
           const dyP = bat.y - player.y;
           const distP = Math.hypot(dxP, dyP) || 0.001;
 
-          if (hasLight && distP < fleeThreshold) {
-            // Bijo žibinto šviesos – traukiasi tolyn nuo šviesos rato
+          if ((hasLight || finale.calmed) && distP < fleeThreshold) {
+            // Bijo žibinto šviesos (arba nurimus Grinčui) – traukiasi tolyn
             bat.frightened = true;
             const nx = dxP / distP;
             const ny = dyP / distP;
@@ -3140,12 +3234,12 @@
           } else {
             bat.frightened = false;
 
-            if (!hasLight && inCave && distP < settings.batAggroRadius) {
-              // Be šviesos skrenda link veikėjo (neperžengdamas savo olos patrulio ribos)
+            if (!hasLight && !finale.calmed && inCave && distP < effAggroR) {
+              // Be šviesos skrenda link veikėjo (suintensyvėja per 21-ojo trukdžio bangą)
               const toPlayerX = (player.x - bat.x) / distP;
               const toPlayerY = (player.y - bat.y) / distP;
-              bat.x += toPlayerX * settings.batChaseSpeed * dt;
-              bat.y += toPlayerY * settings.batChaseSpeed * dt;
+              bat.x += toPlayerX * effChaseSpeed * dt;
+              bat.y += toPlayerY * effChaseSpeed * dt;
               bat.facingX = toPlayerX >= 0 ? 1 : -1;
             } else {
               // Ramiai grįžta į patruliavimo trajektoriją
@@ -3168,8 +3262,8 @@
           bat.x = Math.max(caveMinX, Math.min(caveMaxX, bat.x));
           bat.y = Math.max(caveMinY, Math.min(caveMaxY, bat.y));
 
-          // Žala tik tada, kai žibintas NEDEGA
-          if (!hasLight) {
+          // Žala tik tada, kai žibintas NEDEGA ir Grinčas dar nenurimęs
+          if (!hasLight && !finale.calmed) {
             const hitDist = Math.hypot(player.x - bat.x, player.y - bat.y);
             if (hitDist <= settings.batRadius + player.radius * 0.72) {
               const hit = context.damagePlayer(1, 'Šikšnosparnis');
@@ -3922,6 +4016,12 @@
             if (context.game) {
               context.game.currentZone = context.game.findZoneAt(player.x, player.y);
               context.game.updateCamera(1);
+              if (
+                context.game.sabotageManager &&
+                typeof context.game.sabotageManager.notifyPlayerTeleported === 'function'
+              ) {
+                context.game.sabotageManager.notifyPlayerTeleported(context);
+              }
               context.game.updateHud();
               if (context.game.audio) {
                 context.game.audio.playRespawn();
@@ -4891,6 +4991,17 @@
           p.vy *= 0.92;
         }
 
+        const finale =
+          context.game && context.game.sabotageManager
+            ? context.game.sabotageManager.getCaveFinaleState()
+            : { active: false, surging: false, calmed: false };
+        if (finale.calmed) {
+          letters = [];
+          pendingDrops = [];
+          statusTimer = 0;
+          return;
+        }
+
         const inArea = isInActiveArea(player, settings);
         if (inArea && !wasInArea) {
           waveTimer = Math.min(waveTimer, settings.initialWaveDelay || 1.5);
@@ -4899,7 +5010,8 @@
 
         // Naujos „CHA CHA CHA“ juoko bangos paleidimas, kai veikėjas prie olos ar oloje
         if (inArea) {
-          waveTimer -= dt;
+          const laughRate = finale.active && finale.surging ? 1.35 : 1.0;
+          waveTimer -= dt * laughRate;
           if (waveTimer <= 0) {
             waveTimer = randomBetween(settings.waveIntervalMin || 5.4, settings.waveIntervalMax || 7.4);
             statusTimer = 3.2;
@@ -5345,6 +5457,9 @@
         const list = [];
         if (!solved && cfg.barrier) {
           list.push(cfg.barrier);
+          if (cfg.barrierExtension) {
+            list.push(cfg.barrierExtension);
+          }
         }
         const trunkR = cfg.trunkRadius || 18;
         for (const entry of getAllTreeEntries(cfg)) {
@@ -5712,6 +5827,37 @@
             ctx.arc(cx + Math.sin(bulbIdx * 1.4) * 5, by, 3.6, 0, Math.PI * 2);
             ctx.fill();
             bulbIdx += 1;
+          }
+
+          // Užlenkta horizontali atšaka iki tarpeklio / olos krašto (X: 2436..2450 • Y: 2001)
+          const ext = cfg.barrierExtension;
+          if (ext) {
+            const cy = ext.y + ext.h / 2;
+            const extGrad = ctx.createLinearGradient(ext.x, ext.y, ext.x, ext.y + ext.h);
+            extGrad.addColorStop(0, 'rgba(62, 206, 134, 0.08)');
+            extGrad.addColorStop(0.5, 'rgba(116, 240, 174, 0.34)');
+            extGrad.addColorStop(1, 'rgba(62, 206, 134, 0.08)');
+            ctx.globalAlpha = 1;
+            ctx.fillStyle = extGrad;
+            ctx.fillRect(ext.x, ext.y, ext.w, ext.h);
+
+            ctx.strokeStyle = '#3ea870';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(cx, cy);
+            ctx.lineTo(ext.x + ext.w - 6, cy);
+            ctx.stroke();
+
+            for (let bx = cx + 22; bx < ext.x + ext.w - 10; bx += 26) {
+              const pulse = 0.55 + 0.45 * Math.sin(t * 4.5 + bulbIdx * 0.9);
+              const col = bulbColors[bulbIdx % bulbColors.length];
+              ctx.fillStyle = col;
+              ctx.globalAlpha = pulse;
+              ctx.beginPath();
+              ctx.arc(bx, cy + Math.sin(bulbIdx * 1.4) * 5, 3.6, 0, Math.PI * 2);
+              ctx.fill();
+              bulbIdx += 1;
+            }
           }
           ctx.globalAlpha = 1;
 
@@ -7327,13 +7473,90 @@
     let statusTimer = 0;
     let statusMessage = '';
 
-    function resetDogNearStart(context) {
-      const cfg = (context && context.config && context.config.GRINCH_DOG) || {};
-      const start = (context && context.config && context.config.PLAYER_START) || { x: 630, y: 2550 };
+    // === Respawn / teleportacijos sinchronizacija (tik įlūžus ant ledo, grįžus į checkpoint ar startą) ===
+    function findRespawnSpotInSight(anchorX, anchorY, context) {
+      const config = (context && context.config) || {};
+      const cfg = config.GRINCH_DOG || {};
       const margin = cfg.worldMargin || 125;
-      dog.x = Math.max(margin, start.x - 240);
-      dog.y = start.y;
-      dog.facingX = 1;
+      const worldW = config.WORLD_WIDTH || 5775;
+      const worldH = config.WORLD_HEIGHT || 3850;
+      const canvas = context && context.game && context.game.canvas;
+      const viewHalfW = canvas && canvas.width ? canvas.width * 0.5 : 460;
+      const viewHalfH = canvas && canvas.height ? canvas.height * 0.5 : 300;
+      const visDist = Math.max(145, Math.min(220, Math.floor(Math.min(viewHalfW, viewHalfH) * 0.62)));
+
+      // Jei veikėjas yra ant ledo tilto – šuo atsiranda ant pačios tilto dangos (viduje turėklų)
+      if (isOnBridgeArea(anchorX, anchorY, config, 28)) {
+        const info = getBridgeInfo(config);
+        if (info) {
+          const safeY = Math.round(Math.max(info.yMin, Math.min(info.yMax, anchorY)));
+          const candX = Math.round(Math.max(info.xMin, Math.min(info.xMax, anchorX - visDist)));
+          return { x: candX, y: safeY };
+        }
+      }
+
+      // Jei veikėjas grąžintas ant užšalusio ežero takelio – šuo atsiranda ant to paties saugaus takelio matomumo zonoje
+      const ti = config.THIN_ICE_SETTINGS;
+      if (ti && ti.bounds && circleRectOverlap(anchorX, anchorY, 45, ti.bounds)) {
+        const nearest = findNearestTrackPoint(anchorX, anchorY, config);
+        if (nearest && nearest.poly && nearest.poly.length >= 2) {
+          const poly = nearest.poly;
+          let bestPt = null;
+          let bestDiff = Infinity;
+          for (const dir of [-1, 1]) {
+            let acc = 0;
+            let idx = nearest.index;
+            while (idx + dir >= 0 && idx + dir < poly.length) {
+              const prev = poly[idx];
+              idx += dir;
+              const cur = poly[idx];
+              acc += Math.hypot(cur[0] - prev[0], cur[1] - prev[1]);
+              if (acc >= visDist * 0.72) {
+                const diff = Math.abs(Math.hypot(cur[0] - anchorX, cur[1] - anchorY) - visDist);
+                if (diff < bestDiff) {
+                  bestDiff = diff;
+                  bestPt = { x: Math.round(cur[0]), y: Math.round(cur[1]) };
+                }
+                if (acc >= visDist * 1.15) break;
+              }
+            }
+          }
+          if (bestPt) return bestPt;
+          return { x: Math.round(nearest.x), y: Math.round(nearest.y) };
+        }
+      }
+
+      const dirs = [
+        [-1, 0], [-0.86, 0.5], [-0.86, -0.5], [0, 1],
+        [1, 0], [0, -1], [0.7, 0.7], [0.7, -0.7],
+      ];
+      for (const [dx, dy] of dirs) {
+        const cx = Math.round(anchorX + dx * visDist);
+        const cy = Math.round(anchorY + dy * visDist);
+        if (cx < margin || cx > worldW - margin || cy < margin || cy > worldH - margin) continue;
+        if (ti && ti.bounds && circleRectOverlap(cx, cy, 24, ti.bounds)) continue;
+        let blocked = false;
+        for (const o of config.OBSTACLES || []) {
+          if (o.shape === 'circle' && Math.hypot(cx - o.x, cy - o.y) < o.r + 28) { blocked = true; break; }
+          if (o.shape === 'rect' && circleRectOverlap(cx, cy, 28, o)) { blocked = true; break; }
+        }
+        if (!blocked) return { x: cx, y: cy };
+      }
+
+      const fb = clampDogToBridgeIfOverChasm(
+        Math.max(margin, Math.min(worldW - margin, Math.round(anchorX - visDist))),
+        Math.max(margin, Math.min(worldH - margin, Math.round(anchorY))),
+        config
+      );
+      return { x: Math.round(fb.x), y: Math.round(fb.y) };
+    }
+
+    function syncDogOnRespawn(anchorX, anchorY, context, options = {}) {
+      const cfg = (context && context.config && context.config.GRINCH_DOG) || {};
+      const spot = findRespawnSpotInSight(anchorX, anchorY, context);
+      dog.x = spot.x;
+      dog.y = spot.y;
+      dog.facingX = anchorX >= dog.x ? 1 : -1;
       dog.facingY = 0;
       dog.runCycle = 0;
       mode = 'tracking';
@@ -7341,19 +7564,34 @@
       bootPos = null;
       fleeTarget = null;
       fleeWaypoints = [];
-      trail = [{ x: start.x, y: start.y }];
+      trail = [{ x: anchorX, y: anchorY }];
       pawPrints = [];
       pawTimer = 0;
       stillTimer = 0;
-      graceTimer = cfg.initialGrace || 3.5;
-      recoverCooldown = 0;
       fleeEscapeTimer = 0;
       wasProtected = false;
-      lastPlayerX = start.x;
-      lastPlayerY = start.y;
-      sparkles = [];
-      statusTimer = 0;
-      statusMessage = '';
+      lastPlayerX = anchorX;
+      lastPlayerY = anchorY;
+      const grace = typeof options.grace === 'number' ? options.grace : cfg.postModalGrace || 2.0;
+      if (options.fullReset) {
+        graceTimer = grace;
+        recoverCooldown = 0;
+        sparkles = [];
+        statusTimer = 0;
+        statusMessage = '';
+      } else {
+        graceTimer = Math.max(graceTimer, grace);
+      }
+    }
+
+    function resetDogNearStart(context, reason = 'restart') {
+      const cfg = (context && context.config && context.config.GRINCH_DOG) || {};
+      const start = (context && context.config && context.config.PLAYER_START) || { x: 735, y: 2975 };
+      const usePlayerPos = reason === 'checkpoint' && context && context.player;
+      const anchorX = usePlayerPos ? context.player.x : start.x;
+      const anchorY = usePlayerPos ? context.player.y : start.y;
+      const grace = reason === 'checkpoint' ? Math.max(cfg.postModalGrace || 1.6, 2.2) : cfg.initialGrace || 3.5;
+      syncDogOnRespawn(anchorX, anchorY, context, { fullReset: true, grace });
     }
 
     function spawnBurst(x, y, colors, count = 14) {
@@ -7443,11 +7681,14 @@
         }
       }
 
-      // Neleidžiame mesti bato kitoje eglučių užtvaros, sniego senio ar olos vartų pusėje
+      // Neleidžiame mesti bato kitoje eglučių užtvaros, sniego senio ar olos vartų pusėje (tik to barjero Y juostoje)
       const et = config.ENCHANTED_TREES;
       if (et && et.barrier) {
         const bx = et.barrier.x + et.barrier.w / 2;
-        if ((player.x < bx && x > bx - 35) || (player.x > bx && x < bx + 35)) return false;
+        const inEtY =
+          (player.y >= et.barrier.y - 60 && player.y <= et.barrier.y + et.barrier.h + 60) ||
+          (y >= et.barrier.y - 60 && y <= et.barrier.y + et.barrier.h + 60);
+        if (inEtY && ((player.x < bx && x > bx - 35) || (player.x > bx && x < bx + 35))) return false;
         // Taip pat nemetame tiesiai į eglučių atminties proskyną
         const safeR = (et.activateRadius || 215) + 25;
         if (et.clearingCenter && Math.hypot(x - et.clearingCenter.x, y - et.clearingCenter.y) < safeR) return false;
@@ -7456,16 +7697,25 @@
       if (config.RIDDLE_GUARDIAN && config.RIDDLE_GUARDIAN.barrier) {
         const rb = config.RIDDLE_GUARDIAN.barrier;
         const rbx = rb.x + rb.w / 2;
-        if ((player.x < rbx && x > rbx - 35) || (player.x > rbx && x < rbx + 35)) return false;
+        const inRbY =
+          (player.y >= rb.y - 80 && player.y <= rb.y + rb.h + 80) ||
+          (y >= rb.y - 80 && y <= rb.y + rb.h + 80);
+        if (inRbY && ((player.x < rbx && x > rbx - 35) || (player.x > rbx && x < rbx + 35))) return false;
       }
       for (const g of config.LOCKED_GATES || []) {
         if (circleRectOverlap(x, y, 40, g)) return false;
         if (g.orientation === 'vertical') {
           const gx = g.x + g.w / 2;
-          if ((player.x < gx && x > gx - 35) || (player.x > gx && x < gx + 35)) return false;
+          const inGateY =
+            (player.y >= g.y - 80 && player.y <= g.y + g.h + 80) ||
+            (y >= g.y - 80 && y <= g.y + g.h + 80);
+          if (inGateY && ((player.x < gx && x > gx - 35) || (player.x > gx && x < gx + 35))) return false;
         } else {
           const gy = g.y + g.h / 2;
-          if ((player.y > gy && y < gy + 35) || (player.y < gy && y > gy - 35)) return false;
+          const inGateX =
+            (player.x >= g.x - 80 && player.x <= g.x + g.w + 80) ||
+            (x >= g.x - 80 && x <= g.x + g.w + 80);
+          if (inGateX && ((player.y > gy && y < gy + 35) || (player.y < gy && y > gy - 35))) return false;
         }
       }
 
@@ -7558,9 +7808,11 @@
 
       const poly = nearest.poly;
       const startIdx = nearest.index;
-      const desiredDists = [cfg.fleeMaxDist || 470, 390, cfg.fleeMinDist || 330, 260, 190];
+      const maxDist = cfg.fleeMaxDist || 470;
+      const desiredDists = [maxDist, 390, cfg.fleeMinDist || 330, 260, 190];
+      const minNoOverlapDist = (cfg.recoverRadius || 44) + (player.radius || 18) * 0.4 + 34;
 
-      // Bandome bėgti abiem kryptimis palei žalių pėdsakų taką ir renkamės saugiausią, tolimesnę kryptį
+      // 1. Pagrindinis bėgimas abiem kryptimis palei žalių pėdsakų taką
       let bestChoice = null;
       for (const targetArc of desiredDists) {
         for (const dir of [1, -1]) {
@@ -7572,15 +7824,20 @@
             idx += dir;
             const cur = poly[idx];
             acc += Math.hypot(cur[0] - prev[0], cur[1] - prev[1]);
-            // Kas kelis tarpinius taškus išsaugome kelio posūkį, kad šuo nekirstų kampų per trapų ledą
-            if (waypoints.length === 0 || Math.hypot(cur[0] - waypoints[waypoints.length - 1].x, cur[1] - waypoints[waypoints.length - 1].y) >= 48) {
+            const curPlayerDist = Math.hypot(cur[0] - player.x, cur[1] - player.y);
+            // Kas kelis tarpinius taškus išsaugome kelio posūkį (tik toliau nuo žaidėjo, kad šuo nekirstų per jį atgal)
+            if (
+              curPlayerDist >= minNoOverlapDist * 0.7 &&
+              (waypoints.length === 0 ||
+                Math.hypot(cur[0] - waypoints[waypoints.length - 1].x, cur[1] - waypoints[waypoints.length - 1].y) >= 48)
+            ) {
               waypoints.push({ x: Math.round(cur[0]), y: Math.round(cur[1]) });
             }
-            if (acc >= targetArc) break;
+            if (acc >= targetArc || curPlayerDist >= maxDist - 8) break;
           }
           const endPt = poly[idx];
           const straightDist = Math.hypot(endPt[0] - player.x, endPt[1] - player.y);
-          if (straightDist >= 150 && isPointSafeForBoot(endPt[0], endPt[1], player, config, cfg)) {
+          if (straightDist >= Math.max(150, minNoOverlapDist) && isPointSafeForBoot(endPt[0], endPt[1], player, config, cfg)) {
             const target = { x: Math.round(endPt[0]), y: Math.round(endPt[1]) };
             if (waypoints.length === 0 || Math.hypot(target.x - waypoints[waypoints.length - 1].x, target.y - waypoints[waypoints.length - 1].y) > 10) {
               waypoints.push(target);
@@ -7592,13 +7849,195 @@
         }
         if (bestChoice) return bestChoice;
       }
+
+      // 2. Anti-overlap fallback išilgai ežero tako ašies: jei pagrindinė atranka nerado taško,
+      // renkame laisvą tako tašką toliau už recoverRadius (nepriklausomai nuo posūkio), kad šuo nepriliptų prie žaidėjo
+      let fallbackChoice = null;
+      for (const dir of [1, -1]) {
+        let idx = startIdx;
+        const waypoints = [];
+        while (idx + dir >= 0 && idx + dir < poly.length) {
+          idx += dir;
+          const cur = poly[idx];
+          if (waypoints.length === 0 || Math.hypot(cur[0] - waypoints[waypoints.length - 1].x, cur[1] - waypoints[waypoints.length - 1].y) >= 48) {
+            waypoints.push({ x: Math.round(cur[0]), y: Math.round(cur[1]) });
+          }
+          const straightDist = Math.hypot(cur[0] - player.x, cur[1] - player.y);
+          if (straightDist < minNoOverlapDist) continue;
+          let hitsObs = false;
+          for (const o of config.OBSTACLES || []) {
+            if (o.shape === 'circle' && Math.hypot(cur[0] - o.x, cur[1] - o.y) < o.r + 22) {
+              hitsObs = true;
+              break;
+            }
+            if (o.shape === 'rect' && circleRectOverlap(cur[0], cur[1], 22, o)) {
+              hitsObs = true;
+              break;
+            }
+          }
+          if (hitsObs) continue;
+          const target = { x: Math.round(cur[0]), y: Math.round(cur[1]) };
+          const wp = waypoints.slice();
+          if (wp.length === 0 || Math.hypot(target.x - wp[wp.length - 1].x, target.y - wp[wp.length - 1].y) > 10) {
+            wp.push(target);
+          }
+          if (!fallbackChoice || (straightDist <= maxDist && straightDist > fallbackChoice.straightDist)) {
+            fallbackChoice = { target, waypoints: wp, straightDist };
+          }
+          if (straightDist >= maxDist * 0.85) break;
+        }
+      }
+      return fallbackChoice;
+    }
+
+    function clampLakeDogToRadius(player, config, cfg) {
+      const ti = config.THIN_ICE_SETTINGS;
+      if (!ti || !ti.bounds) return null;
+      const onLake =
+        circleRectOverlap(player.x, player.y, 45, ti.bounds) ||
+        circleRectOverlap(dog.x, dog.y, 45, ti.bounds);
+      if (!onLake) return null;
+
+      const pNear = findNearestTrackPoint(player.x, player.y, config);
+      const dNear = findNearestTrackPoint(dog.x, dog.y, config);
+      if (!pNear || !dNear || pNear.poly !== dNear.poly || pNear.poly.length < 2) return null;
+      if (dNear.index === pNear.index) return null;
+
+      const poly = pNear.poly;
+      const maxDist = cfg.fleeMaxDist || 470;
+      const targetDist = Math.max(180, maxDist - 35); // ~435 px – tvarkingai <= 470 px, be trūkčiojimo
+      const minNoOverlapDist = (cfg.recoverRadius || 44) + (player.radius || 18) * 0.4 + 34;
+      const dir = pNear.index > dNear.index ? 1 : -1;
+
+      const waypoints = [];
+      let idx = dNear.index;
+      let chosen = null;
+      while (idx !== pNear.index) {
+        idx += dir;
+        const cur = poly[idx];
+        const distP = Math.hypot(cur[0] - player.x, cur[1] - player.y);
+        if (distP < minNoOverlapDist) break;
+        if (
+          waypoints.length === 0 ||
+          Math.hypot(cur[0] - waypoints[waypoints.length - 1].x, cur[1] - waypoints[waypoints.length - 1].y) >= 48
+        ) {
+          waypoints.push({ x: Math.round(cur[0]), y: Math.round(cur[1]) });
+        }
+        chosen = { x: Math.round(cur[0]), y: Math.round(cur[1]) };
+        if (distP <= targetDist) break;
+      }
+
+      if (!chosen) return null;
+      if (
+        waypoints.length === 0 ||
+        Math.hypot(chosen.x - waypoints[waypoints.length - 1].x, chosen.y - waypoints[waypoints.length - 1].y) > 10
+      ) {
+        waypoints.push(chosen);
+      }
+      return { target: chosen, waypoints };
+    }
+
+    function getBridgeInfo(config) {
+      const feats = (config && config.TERRAIN_FEATURES) || [];
+      const bridge = feats.find((f) => f.type === 'bridge');
+      const chasm = feats.find((f) => f.type === 'chasm');
+      if (!bridge || !chasm) return null;
+      return {
+        bridge,
+        chasm,
+        xMin: bridge.x + 28,
+        xMax: bridge.x + bridge.w - 28,
+        yMin: bridge.y + 26,
+        yMax: bridge.y + bridge.h - 26,
+      };
+    }
+
+    function isOnBridgeArea(x, y, config, pad = 28) {
+      const info = getBridgeInfo(config);
+      if (!info) return false;
+      const b = info.bridge;
+      return x >= b.x - pad && x <= b.x + b.w + pad && y >= b.y - pad && y <= b.y + b.h + pad;
+    }
+
+    function clampDogToBridgeIfOverChasm(x, y, config) {
+      const info = getBridgeInfo(config);
+      if (!info) return { x, y };
+      const c = info.chasm;
+      if (x >= c.x - 18 && x <= c.x + c.w + 18 && y >= 0 && y <= c.y + c.h + 18) {
+        return {
+          x,
+          y: Math.max(info.yMin, Math.min(info.yMax, y)),
+        };
+      }
+      return { x, y };
+    }
+
+    function pickBridgeFlee(player, config, cfg) {
+      const info = getBridgeInfo(config);
+      if (!info) return null;
+      const maxDist = cfg.fleeMaxDist || 470;
+      const desiredDists = [maxDist, 390, cfg.fleeMinDist || 330, 260, 190];
+      const minNoOverlapDist = (cfg.recoverRadius || 44) + (player.radius || 18) * 0.4 + 34;
+      const safeY = Math.round(Math.max(info.yMin, Math.min(info.yMax, player.y)));
+      const preferDir = dog.x >= player.x ? 1 : -1;
+      const dirs = [preferDir, -preferDir];
+
+      // 1. Pagrindinis bėgimas išilgai tilto ašies (neperžengiant turėklų, sniego senio ar olos vartų)
+      let bestChoice = null;
+      for (const dist of desiredDists) {
+        for (const dir of dirs) {
+          const cx = Math.round(Math.max(info.xMin, Math.min(info.xMax, player.x + dir * dist)));
+          const straightDist = Math.hypot(cx - player.x, safeY - player.y);
+          if (straightDist >= Math.max(150, minNoOverlapDist) && isPointSafeForBoot(cx, safeY, player, config, cfg)) {
+            if (!bestChoice || straightDist > bestChoice.straightDist) {
+              bestChoice = { target: { x: cx, y: safeY }, straightDist };
+            }
+          }
+        }
+        if (bestChoice) return bestChoice;
+      }
+
+      // 2. Anti-overlap fallback išilgai tilto ašies (griežtai už recoverRadius, viduje turėklų)
+      for (const dir of dirs) {
+        for (let d = maxDist; d >= minNoOverlapDist; d -= 28) {
+          const cx = Math.round(Math.max(info.xMin, Math.min(info.xMax, player.x + dir * d)));
+          const straightDist = Math.hypot(cx - player.x, safeY - player.y);
+          if (straightDist >= minNoOverlapDist && isPointSafeForBoot(cx, safeY, player, config, cfg)) {
+            return { target: { x: cx, y: safeY }, straightDist };
+          }
+        }
+      }
       return null;
     }
 
+    function clampBridgeDogToRadius(player, config, cfg) {
+      const info = getBridgeInfo(config);
+      if (!info) return null;
+      if (!isOnBridgeArea(player.x, player.y, config, 36) && !isOnBridgeArea(dog.x, dog.y, config, 36)) {
+        return null;
+      }
+      const maxDist = cfg.fleeMaxDist || 470;
+      const targetDist = Math.max(180, maxDist - 35);
+      const side = dog.x >= player.x ? 1 : -1;
+      const cx = Math.round(Math.max(info.xMin, Math.min(info.xMax, player.x + side * targetDist)));
+      const cy = Math.round(Math.max(info.yMin, Math.min(info.yMax, dog.y)));
+      return { target: { x: cx, y: cy } };
+    }
+
     function pickFleeTarget(player, config, cfg) {
-      // 0. Jei veikėjas yra ant užšalusio ežero (trapaus ledo zonoje) – šuo gali bėgti TIK palei žalių pėdsakų taką!
+      // 0a. Jei veikėjas yra ant Griūvančio ledo tilto – šuo gali bėgti TIK tilto ribose (viduje turėklų)!
+      if (isOnBridgeArea(player.x, player.y, config, 28)) {
+        const bridgeChoice = pickBridgeFlee(player, config, cfg);
+        if (bridgeChoice) {
+          fleeWaypoints = [];
+          return bridgeChoice.target;
+        }
+      }
+
+      // 0b. Jei veikėjas yra ant užšalusio ežero (trapaus ledo zonoje) – šuo gali bėgti TIK palei žalių pėdsakų taką!
       const ti = config.THIN_ICE_SETTINGS;
-      if (ti && ti.bounds && circleRectOverlap(player.x, player.y, 45, ti.bounds)) {
+      const onFrozenLake = Boolean(ti && ti.bounds && circleRectOverlap(player.x, player.y, 45, ti.bounds));
+      if (onFrozenLake) {
         const lakeChoice = pickLakeTrackFlee(player, config, cfg);
         if (lakeChoice) {
           fleeWaypoints = lakeChoice.waypoints.slice(0, -1);
@@ -7637,13 +8076,25 @@
         }
       }
 
-      // 3. Galutinis fallback: saugiai apribotas taškas pasaulio viduje (jei ant ežero – pritraukiame prie tako)
+      // 3. Galutinis fallback: saugiai apribotas taškas pasaulio viduje (ant ežero – griežtai toliau už recoverRadius palei taką)
       const margin = cfg.worldMargin || 125;
       const worldW = config.WORLD_WIDTH || 4950;
       const worldH = config.WORLD_HEIGHT || 3300;
       const fx = Math.round(Math.max(margin, Math.min(worldW - margin, player.x - 160)));
       const fy = Math.round(Math.max(margin, Math.min(worldH - margin, player.y)));
       if (ti && ti.bounds && circleRectOverlap(fx, fy, 22, ti.bounds)) {
+        const minGap = (cfg.recoverRadius || 44) + (player.radius || 18) * 0.4 + 34;
+        const tracks = getSmoothedLakeTracks(config);
+        let bestFar = null;
+        for (const poly of tracks) {
+          for (const pt of poly) {
+            const d = Math.hypot(pt[0] - player.x, pt[1] - player.y);
+            if (d >= minGap && (!bestFar || (d <= (cfg.fleeMaxDist || 470) && d > bestFar.d))) {
+              bestFar = { x: Math.round(pt[0]), y: Math.round(pt[1]), d };
+            }
+          }
+        }
+        if (bestFar) return { x: bestFar.x, y: bestFar.y };
         const near = findNearestTrackPoint(fx, fy, config);
         if (near) return { x: Math.round(near.x), y: Math.round(near.y) };
       }
@@ -7804,11 +8255,22 @@
       enabled: true,
 
       init(context) {
-        resetDogNearStart(context);
+        resetDogNearStart(context, 'restart');
       },
 
-      reset(context) {
-        resetDogNearStart(context);
+      reset(context, reason = 'restart') {
+        resetDogNearStart(context, reason);
+      },
+
+      onPlayerTeleported(context) {
+        const cfg = (context && context.config && context.config.GRINCH_DOG) || {};
+        const target =
+          (context && context.player) ||
+          (context && context.config && context.config.PLAYER_START) || { x: 735, y: 2975 };
+        syncDogOnRespawn(target.x, target.y, context, {
+          fullReset: false,
+          grace: Math.max(cfg.postModalGrace || 1.6, 2.0),
+        });
       },
 
       onDisable() {
@@ -7903,16 +8365,13 @@
           if (pawPrints[i].life <= 0) pawPrints.splice(i, 1);
         }
 
-        // Staigios teleportacijos (rūkas / sniego senis) aptikimas – šuo atnaujina pėdsakų grandinę
+        // Staigios teleportacijos (rūkas / sniego senis / respawn) aptikimas – šuo atsiranda matomoje zonoje
         if (lastPlayerX !== null && lastPlayerY !== null) {
           if (Math.hypot(player.x - lastPlayerX, player.y - lastPlayerY) > 450) {
-            trail = [{ x: player.x, y: player.y }];
-            stillTimer = 0;
-            graceTimer = Math.max(graceTimer, cfg.postModalGrace || 1.6);
-            if (!bootStolen) {
-              dog.x = Math.max(margin, Math.min(worldW - margin, player.x - 240));
-              dog.y = Math.max(margin, Math.min(worldH - margin, player.y));
-            }
+            syncDogOnRespawn(player.x, player.y, context, {
+              fullReset: false,
+              grace: Math.max(cfg.postModalGrace || 1.6, 2.0),
+            });
           }
         }
 
@@ -7956,10 +8415,15 @@
           } else {
             const nx = dog.x + (dx / dist) * fSpeed * dt;
             const ny = dog.y + (dy / dist) * fSpeed * dt;
-            // Fallback ties žemėlapio riba – sustoja ir padeda batą ribos viduje
+            // Fallback ties žemėlapio riba ir tilto turėklais – šuo niekada neišbėga „į orą“ virš tarpeklio
             const hitEdge = nx < margin || nx > worldW - margin || ny < margin || ny > worldH - margin;
-            dog.x = Math.max(margin, Math.min(worldW - margin, nx));
-            dog.y = Math.max(margin, Math.min(worldH - margin, ny));
+            const clamped = clampDogToBridgeIfOverChasm(
+              Math.max(margin, Math.min(worldW - margin, nx)),
+              Math.max(margin, Math.min(worldH - margin, ny)),
+              context.config
+            );
+            dog.x = clamped.x;
+            dog.y = clamped.y;
             dog.facingX = dx >= 0 ? 1 : -1;
             dog.facingY = dy / dist;
             dog.runCycle += dt * 15;
@@ -7981,6 +8445,37 @@
         }
 
         if (bootStolen) {
+          // Jei žaidėjas nutolo toliau nei fleeMaxDist (470 px), pritaikome saugų pickFleeTarget clamp,
+          // kad šuo su batu liktų <= 470 px ribose (veikia tik PLAYING būsenoje – sustoja per ESC ir modalus)
+          const isPlaying = !context.game || !context.game.state || context.game.state === 'PLAYING';
+          const maxFleeDist = cfg.fleeMaxDist || 470;
+          if (isPlaying && fleeEscapeTimer <= 0) {
+            const distDogToPlayer = Math.hypot(player.x - dog.x, player.y - dog.y);
+            const targetOutOfRange =
+              mode === 'fleeing' &&
+              fleeTarget &&
+              Math.hypot(player.x - fleeTarget.x, player.y - fleeTarget.y) > maxFleeDist + 45;
+            if ((mode === 'holding_boot' && distDogToPlayer > maxFleeDist) || targetOutOfRange) {
+              const bridgeClamp = clampBridgeDogToRadius(player, context.config, cfg);
+              const lakeClamp = !bridgeClamp ? clampLakeDogToRadius(player, context.config, cfg) : null;
+              if (bridgeClamp) {
+                fleeWaypoints = [];
+                fleeTarget = bridgeClamp.target;
+                mode = 'fleeing';
+              } else if (lakeClamp) {
+                fleeWaypoints = lakeClamp.waypoints.slice(0, -1);
+                fleeTarget = lakeClamp.target;
+                mode = 'fleeing';
+              } else {
+                const clampedTarget = pickFleeTarget(player, context.config, cfg);
+                if (clampedTarget) {
+                  fleeTarget = clampedTarget;
+                  mode = 'fleeing';
+                }
+              }
+            }
+          }
+
           const checkX = bootPos ? bootPos.x : dog.x;
           const checkY = bootPos ? bootPos.y : dog.y;
           const distToBoot = Math.hypot(player.x - checkX, player.y - checkY);
@@ -8070,8 +8565,13 @@
         if (moveSpeed > 0 && distT > 4) {
           const nx = dog.x + (dxT / distT) * moveSpeed * dt;
           const ny = dog.y + (dyT / distT) * moveSpeed * dt;
-          dog.x = Math.max(margin, Math.min(worldW - margin, nx));
-          dog.y = Math.max(margin, Math.min(worldH - margin, ny));
+          const clamped = clampDogToBridgeIfOverChasm(
+            Math.max(margin, Math.min(worldW - margin, nx)),
+            Math.max(margin, Math.min(worldH - margin, ny)),
+            context.config
+          );
+          dog.x = clamped.x;
+          dog.y = clamped.y;
           dog.facingX = dxT >= 0 ? 1 : -1;
           dog.facingY = dyT / distT;
           dog.runCycle += dt * (8 + (moveSpeed / 160) * 6);
@@ -8403,6 +8903,10 @@
         'Laikas bėga 2× greičiau, kol surandi senovinį laikrodį ir sudedi jo viduje paslėptą 1976 m. nuotraukos 3×3 dėlionę.',
       enabled: true,
 
+      isSolved() {
+        return solved;
+      },
+
       init() {
         solved = false;
         promptOwned = false;
@@ -8575,15 +9079,19 @@
 
     function resolveTargetShardId(context) {
       const cfg = (context && context.config && context.config.STOLEN_SHARD) || {};
-      const preferredId = cfg.targetShardId || 10;
+      const preferredId = cfg.targetShardId || 9;
       const shards = (context && context.game && context.game.shards) || [];
       const activeShards = shards.filter((s) => s.enabledInMvp);
 
-      // 1. Pirmiausia tikriname Šukę #10
+      // 1. Pirmiausia tikriname Šukę #9 (arba targetShardId)
       const preferred = activeShards.find((s) => s.id === preferredId);
       if (preferred) return preferred.id;
 
-      // 2. Saugus fallback: pirmoji nesurinkta ne paskutinė aktyvi šukė (kad nesugadintų pergalės triggerio)
+      // 2. Saugus fallback pagal ledo tilto zoną (jei pasikeistų numeracija)
+      const bridgeShard = activeShards.find((s) => s.zoneId === 'ice_bridge' && !s.collected);
+      if (bridgeShard) return bridgeShard.id;
+
+      // 3. Galutinis saugus fallback: pirmoji nesurinkta ne paskutinė aktyvi šukė
       const remaining = activeShards.filter((s) => !s.collected);
       if (remaining.length > 1) return remaining[0].id;
       return remaining.length === 1 ? remaining[0].id : preferredId;
@@ -8763,7 +9271,7 @@
       day: 21,
       name: 'Pavogta šukė',
       shortDescription:
-        'Radus Šukę #10, ją pagriebia paslaptingas šešėlis ir pasprunka – pasivyk jį, kad sužinotum, kas jis ir atsiimtum šukę.',
+        'Radus Šukę #9, ją pagriebia paslaptingas šešėlis ir pasprunka – pasivyk jį, kad sužinotum, kas jis ir atsiimtum šukę.',
       enabled: true,
 
       init() {
@@ -8797,7 +9305,7 @@
       },
 
       onDisable() {
-        // Išjungus 20-ąjį trukdį gaudynių metu – šešėlis išnyksta, o Šukė #10 saugiai grąžinama į vietą
+        // Išjungus 20-ąjį trukdį gaudynių metu – šešėlis išnyksta, o Šukė #9 saugiai grąžinama į vietą
         restoreStolenShardIfChasing();
       },
 
@@ -8811,7 +9319,8 @@
 
       getActiveStatus() {
         if (phase === 'chasing') {
-          return 'Paslaptingas šešėlis pabėgo su Šuke #10! Pasek pėdsakus ir pasivyk jį.';
+          const sid = stolenShard ? stolenShard.id : 9;
+          return `Paslaptingas šešėlis pabėgo su Šuke #${sid}! Pasek pėdsakus ir pasivyk jį.`;
         }
         return null;
       },
@@ -8838,8 +9347,8 @@
         spawnSmokeBurst(shard.x, shard.y, 16);
 
         const toastMsg =
-          shard.id === 10
-            ? cfg.chaseToast || 'Paslaptingas šešėlis pagriebė Šukę #10 ir paspruko! Pasek jo pėdsakus ir pasivyk!'
+          shard.id === (cfg.targetShardId || 9)
+            ? cfg.chaseToast || `Paslaptingas šešėlis pagriebė Šukę #${shard.id} ir paspruko! Pasek jo pėdsakus ir pasivyk!`
             : `Paslaptingas šešėlis pagriebė Šukę #${shard.id} ir paspruko! Pasek jo pėdsakus ir pasivyk!`;
         if (typeof context.showToast === 'function') {
           context.showToast(toastMsg, 'warning');
@@ -9023,7 +9532,489 @@
   }
 
   /**
-   * Užregistruoja visus šiuo metu įgyvendintus Grinčo trukdžius.
+   * 21-asis (paskutinis) Grinčo trukdis – „Susidūrimas su Grinču“
+   * Pasirodo tik priėjus prie #12 šukės zonos Grinčo oloje, juda kompaktiškame ratuke aplink ją,
+   * ciklais suintensyvina esamus olos pavojus (šikšnosparnius, varveklius, anglis, „CHA CHA CHA“ ir
+   * 9-ojo trukdžio žaliojo rūko rutulį), o padavus 1976 m. nuotrauką iš 19-ojo trukdžio laikrodžio
+   * nurimsta, išjungia visas olos grėsmes ir per vieno modalo 2 skaidres atveria #12 istoriją bei laišką.
+   */
+  function createGrinchFinaleSabotage() {
+    let revealed = false;
+    let calmed = false;
+    let handoverCompleted = false;
+    let orbitAngle = Math.PI; // Pradeda vakarinėje #12 pusėje, pasitikdamas žaidėją
+    let grinchX = 5088;
+    let grinchY = 735;
+    let facingX = -1;
+    let waveTimer = 0;
+    let surging = false;
+    let contactCooldown = 0;
+    let promptOwned = false;
+    let sparkles = [];
+
+    function spawnBurst(x, y, colors, count = 18) {
+      for (let i = 0; i < count; i++) {
+        const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.25;
+        const spd = 35 + Math.random() * 90;
+        sparkles.push({
+          x,
+          y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 12,
+          r: 2.2 + Math.random() * 2.8,
+          life: 0.55 + Math.random() * 0.45,
+          maxLife: 1.0,
+          color: colors[i % colors.length],
+        });
+      }
+    }
+
+    function clearPrompt(context) {
+      if (promptOwned && context && typeof context.setActionPrompt === 'function') {
+        context.setActionPrompt(null);
+      }
+      promptOwned = false;
+    }
+
+    function hasRepaired1976Photo(context) {
+      if (!context || !context.game || !context.game.sabotageManager) return false;
+      const sab19 = context.game.sabotageManager.sabotages.find((s) => s.id === 'grinch-19-enchanted-clock');
+      return Boolean(sab19 && typeof sab19.isSolved === 'function' && sab19.isSolved());
+    }
+
+    function getShard12(context) {
+      if (!context || !context.game || !Array.isArray(context.game.shards)) return null;
+      const targetId = (context.config && context.config.GRINCH_FINALE && context.config.GRINCH_FINALE.shardId) || 12;
+      return context.game.shards.find((s) => s.id === targetId) || null;
+    }
+
+    function isPlayerNearFinaleZone(player, config) {
+      const zone = config && config.CAVE_FINALE_ZONE;
+      if (!zone || !zone.center) return false;
+      const d = Math.hypot(player.x - zone.center.x, player.y - zone.center.y);
+      return d <= zone.triggerRadius;
+    }
+
+    function openFinaleCulmination(context) {
+      const shard12 = getShard12(context);
+      if (!shard12) return;
+      clearPrompt(context);
+      if (!calmed) {
+        calmed = true;
+        surging = false;
+        spawnBurst(grinchX, grinchY - 12, ['#ffd97a', '#7be39e', '#ffffff'], 24);
+        if (context.game && context.game.audio && typeof context.game.audio.playCheckpoint === 'function') {
+          context.game.audio.playCheckpoint();
+        }
+        context.showToast('Grinčas nuleido rankas – visos olos grėsmės nurimo!', 'gold');
+      }
+      if (context.game && typeof context.game.openGrinchFinaleModal === 'function') {
+        context.game.openGrinchFinaleModal(shard12, () => {
+          handoverCompleted = true;
+          clearPrompt(context);
+        });
+      }
+    }
+
+    function drawGrinchCharacter(ctx, x, y, dirX, isCalmed, isSurging, t) {
+      const dir = dirX >= 0 ? 1 : -1;
+      const bob = isCalmed ? Math.sin(t * 2.2) * 1.4 : Math.abs(Math.sin(t * 6.5)) * 3.0;
+
+      ctx.save();
+      ctx.translate(x, y);
+
+      // Šešėlis ant olos grindų
+      ctx.fillStyle = 'rgba(4, 10, 18, 0.48)';
+      ctx.beginPath();
+      ctx.ellipse(0, 15, 18, 7.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Švelnus auros žiedas (žalias-auksinis nurimus, intensyvesnis per bangą)
+      const auraR = isCalmed ? 34 : isSurging ? 38 + Math.sin(t * 7) * 4 : 30;
+      const aura = ctx.createRadialGradient(0, -4, 6, 0, -4, auraR);
+      if (isCalmed) {
+        aura.addColorStop(0, 'rgba(255, 224, 130, 0.34)');
+        aura.addColorStop(1, 'rgba(255, 224, 130, 0)');
+      } else {
+        aura.addColorStop(0, isSurging ? 'rgba(90, 232, 138, 0.36)' : 'rgba(90, 232, 138, 0.2)');
+        aura.addColorStop(1, 'rgba(90, 232, 138, 0)');
+      }
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(0, -4, auraR, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.translate(0, -bob);
+      ctx.scale(dir, 1);
+
+      // Kūnas (žalias kailinis Grinčo siluetas)
+      ctx.fillStyle = '#48a856';
+      ctx.strokeStyle = '#1b4724';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.ellipse(0, 1, 13.5, 15, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Šviesesnis žalias pilvas
+      ctx.fillStyle = '#6ec974';
+      ctx.beginPath();
+      ctx.ellipse(2, 3, 7.5, 9.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Raudonas šalikas ant kaklo
+      ctx.fillStyle = '#c93842';
+      ctx.beginPath();
+      ctx.roundRect(-10, -11, 20, 5.5, 2.5);
+      ctx.fill();
+      ctx.fillStyle = '#f2e8cf';
+      ctx.fillRect(4, -7, 4.5, 9);
+
+      // Rankos (pakeltos saugant #12, nuleistos ir ramios padavus nuotrauką!)
+      ctx.strokeStyle = '#3b8f48';
+      ctx.lineWidth = 4.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      if (isCalmed) {
+        ctx.moveTo(-10, -4);
+        ctx.lineTo(-14, 7);
+        ctx.moveTo(10, -4);
+        ctx.lineTo(14, 7);
+      } else {
+        const wave = Math.sin(t * 7) * 3;
+        ctx.moveTo(-10, -5);
+        ctx.lineTo(-17, -14 + wave);
+        ctx.moveTo(10, -5);
+        ctx.lineTo(18, -13 - wave);
+      }
+      ctx.stroke();
+
+      // Galva
+      ctx.fillStyle = '#53b860';
+      ctx.strokeStyle = '#1b4724';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(1, -18, 10.5, 9.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Geltonos išraiškingos akys
+      ctx.fillStyle = '#ffe564';
+      ctx.beginPath();
+      ctx.arc(-2.2, -19.5, 2.4, 0, Math.PI * 2);
+      ctx.arc(5.2, -19.5, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#142216';
+      ctx.beginPath();
+      ctx.arc(-1.8, -19.5, 1.1, 0, Math.PI * 2);
+      ctx.arc(5.6, -19.5, 1.1, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Antakiai ir šypsena / surauktas žvilgsnis
+      ctx.strokeStyle = '#1b4724';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      if (isCalmed) {
+        // Švelni šypsena
+        ctx.arc(1.8, -15.5, 4.2, 0.2, Math.PI - 0.2);
+      } else {
+        // Suraukti antakiai
+        ctx.moveTo(-5.5, -23.5);
+        ctx.lineTo(0.2, -21.5);
+        ctx.moveTo(8.5, -23.5);
+        ctx.lineTo(2.8, -21.5);
+      }
+      ctx.stroke();
+
+      // Jei nurimęs – rankose švelniai švyti 1976 m. nuotraukos rėmelis
+      if (isCalmed) {
+        ctx.fillStyle = '#f6e7c2';
+        ctx.strokeStyle = '#c89b4b';
+        ctx.lineWidth = 1.4;
+        ctx.fillRect(9, -1, 10, 8);
+        ctx.strokeRect(9, -1, 10, 8);
+      }
+
+      ctx.restore();
+    }
+
+    return {
+      id: 'grinch-21-grinch-finale',
+      day: 21,
+      name: 'Susidūrimas su Grinču',
+      shortDescription:
+        'Grinčas saugo #12 šukę oloje – atnešk 1976 m. nuotrauką iš užburto laikrodžio ir užbaik ekspediciją.',
+      enabled: true,
+
+      getFinaleState() {
+        return {
+          enabled: this.enabled,
+          active: this.enabled && revealed && !calmed,
+          surging: this.enabled && revealed && !calmed && surging,
+          calmed: this.enabled && calmed,
+        };
+      },
+
+      init(context) {
+        const zone = context && context.config && context.config.CAVE_FINALE_ZONE;
+        const cfg = (context && context.config && context.config.GRINCH_FINALE) || {};
+        revealed = false;
+        calmed = false;
+        handoverCompleted = false;
+        orbitAngle = Math.PI;
+        if (zone && zone.center) {
+          grinchX = zone.center.x + Math.cos(orbitAngle) * (cfg.orbitRadius || 92);
+          grinchY = zone.center.y + Math.sin(orbitAngle) * (cfg.orbitRadius || 92);
+        }
+        facingX = -1;
+        waveTimer = 0;
+        surging = false;
+        contactCooldown = 0;
+        sparkles = [];
+        clearPrompt(context);
+      },
+
+      reset(context, reason = 'restart') {
+        clearPrompt(context);
+        if (reason === 'restart') {
+          this.init(context);
+          return;
+        }
+        // Checkpoint respawn: atstatome tik bangos laikmatį, o nurimusio Grinčo būseną išsaugome
+        waveTimer = 0;
+        surging = false;
+        contactCooldown = 0;
+      },
+
+      onDisable(context) {
+        clearPrompt(context);
+        revealed = false;
+        calmed = false;
+        handoverCompleted = false;
+        surging = false;
+        waveTimer = 0;
+        sparkles = [];
+      },
+
+      interceptShardPickup(shard, context) {
+        const targetId = (context.config && context.config.GRINCH_FINALE && context.config.GRINCH_FINALE.shardId) || 12;
+        if (!shard || shard.id !== targetId) return false;
+        if (handoverCompleted) return false;
+
+        revealed = true;
+        if (calmed) {
+          openFinaleCulmination(context);
+          return true;
+        }
+
+        if (contactCooldown <= 0) {
+          contactCooldown = 1.8;
+          if (hasRepaired1976Photo(context)) {
+            context.showToast(
+              'Grinčas saugo #12 šukę! Prieik prie jo ir paspausk E – paduok 1976 m. nuotrauką.',
+              'gold'
+            );
+          } else {
+            context.showToast(
+              'Grinčas neleidžia paimti #12 šukės! Pirmiausia miške surask užburtą laikrodį ir sudėk 1976 m. nuotraukos dėlionę.',
+              'warning'
+            );
+          }
+        }
+        return true;
+      },
+
+      getStatusLabel() {
+        if (!revealed) return null;
+        if (calmed) return 'Grinčas nurimo – olos grėsmės išjungtos';
+        return surging ? 'Grinčo oloje kyla pavojų banga!' : 'Ramesnis langas – prieik prie Grinčo (E)';
+      },
+
+      update(dt, context) {
+        const zone = context.config && context.config.CAVE_FINALE_ZONE;
+        const cfg = context.config && context.config.GRINCH_FINALE;
+        if (!zone || !zone.center || !cfg) return;
+        const player = context.player;
+
+        if (contactCooldown > 0) contactCooldown = Math.max(0, contactCooldown - dt);
+
+        // Dalelės
+        for (let i = sparkles.length - 1; i >= 0; i--) {
+          const sp = sparkles[i];
+          sp.life -= dt;
+          if (sp.life <= 0) {
+            sparkles.splice(i, 1);
+            continue;
+          }
+          sp.x += sp.vx * dt;
+          sp.y += sp.vy * dt;
+          sp.vx *= 0.93;
+          sp.vy *= 0.93;
+        }
+
+        const inFinaleZone = isPlayerNearFinaleZone(player, context.config);
+
+        // Grinčas pasirodo TIK priėjus prie #12 šukės zonos (neklaidžioja po visą olą)
+        if (!revealed) {
+          if (!inFinaleZone) {
+            clearPrompt(context);
+            return;
+          }
+          revealed = true;
+          orbitAngle = Math.PI;
+          grinchX = zone.center.x + Math.cos(orbitAngle) * (cfg.orbitRadius || 92);
+          grinchY = zone.center.y + Math.sin(orbitAngle) * (cfg.orbitRadius || 92);
+          waveTimer = 0;
+          surging = false;
+          spawnBurst(grinchX, grinchY, ['#68d48c', '#ffd97a', '#ffffff'], 16);
+          if (hasRepaired1976Photo(context)) {
+            context.showToast(
+              'Prie #12 šukės pasirodė Grinčas! Prieik arčiau per ramesnį langą ir paspausk E – paduok 1976 m. nuotrauką.',
+              'gold'
+            );
+          } else {
+            context.showToast(
+              'Prie #12 šukės stovi Grinčas! Norint jį nuraminti, pirmiausia miške pataisyk užburtą laikrodį (1976 m. nuotraukos dėlionė).',
+              'warning'
+            );
+          }
+        }
+
+        // Jei #12 jau paimta – Grinčas ramiai lieka stovėti
+        if (handoverCompleted) {
+          facingX = player.x >= grinchX ? 1 : -1;
+          clearPrompt(context);
+          return;
+        }
+
+        // Judėjimas ribotame ratuke aplink #12 (kol nenurimęs) + olos pavojų ciklai
+        if (!calmed) {
+          const orbitR = cfg.orbitRadius || 92;
+          const orbitSpd = cfg.orbitSpeed || 1.05;
+          orbitAngle += orbitSpd * dt;
+          grinchX = zone.center.x + Math.cos(orbitAngle) * orbitR;
+          grinchY = zone.center.y + Math.sin(orbitAngle) * orbitR;
+          facingX = player.x >= grinchX ? 1 : -1;
+
+          // Ciklai: trumpas ramesnis langas priėjimui -> suintensyvėjusi olos pavojų banga
+          const surgeDur = cfg.waveSurgeDuration || 4.4;
+          const windowDur = cfg.waveWindowDuration || 3.4;
+          waveTimer += dt;
+          if (!surging && waveTimer >= windowDur) {
+            surging = true;
+            waveTimer = 0;
+          } else if (surging && waveTimer >= surgeDur) {
+            surging = false;
+            waveTimer = 0;
+          }
+
+          // Švelnus kontaktas su Grinču (be game over kilpos ir be kovos mygtukų)
+          const distG = Math.hypot(player.x - grinchX, player.y - grinchY);
+          const minContact = (cfg.contactRadius || 34) + player.radius * 0.6;
+          if (distG < minContact && distG > 0.01) {
+            const push = minContact - distG + 4;
+            player.x += ((player.x - grinchX) / distG) * push;
+            player.y += ((player.y - grinchY) / distG) * push;
+            if (contactCooldown <= 0) {
+              contactCooldown = 1.8;
+              if (hasRepaired1976Photo(context)) {
+                context.showToast('Paspausk E, kad paduotum Grinčui 1976 m. nuotrauką!', 'gold');
+              } else {
+                context.showToast(
+                  'Grinčas tavęs nepraleidžia! Pirmiausia miške surask užburtą laikrodį ir sudėk 1976 m. nuotraukos dėlionę.',
+                  'warning'
+                );
+              }
+            }
+          }
+        } else {
+          facingX = player.x >= grinchX ? 1 : -1;
+        }
+
+        // E veiksmo užuomina prie Grinčo (paduoti 1976 m. nuotrauką arba užuomina apie laikrodį)
+        const distToGrinch = Math.hypot(player.x - grinchX, player.y - grinchY);
+        const distToCenter = Math.hypot(player.x - zone.center.x, player.y - zone.center.y);
+        const interactR = cfg.interactRadius || 148;
+        if (inFinaleZone && (distToGrinch <= interactR || distToCenter <= interactR)) {
+          const hasPhoto = hasRepaired1976Photo(context);
+          if (typeof context.setActionPrompt === 'function') {
+            promptOwned = true;
+            if (calmed) {
+              context.setActionPrompt({
+                key: 'E',
+                label: 'Atidaryti #12 šukę ir Grinčo laišką',
+                onTrigger: () => openFinaleCulmination(context),
+              });
+            } else if (hasPhoto) {
+              context.setActionPrompt({
+                key: 'E',
+                label: 'Paduoti 1976 m. nuotrauką',
+                onTrigger: () => openFinaleCulmination(context),
+              });
+            } else {
+              context.setActionPrompt({
+                key: 'E',
+                label: 'Reikia 1976 m. nuotraukos (užburtas laikrodis miške)',
+                insufficient: true,
+                onTrigger: () => {
+                  context.showToast(
+                    'Neturi 1976 m. nuotraukos! Eglių miške surask užburtą laikrodį ir sudėk 3×3 dėlionę.',
+                    'warning'
+                  );
+                },
+              });
+            }
+          }
+        } else {
+          clearPrompt(context);
+        }
+      },
+
+      renderUnderPlayer(ctx, context) {
+        if (!revealed) return;
+        const zone = context.config && context.config.CAVE_FINALE_ZONE;
+        const cfg = context.config && context.config.GRINCH_FINALE;
+        if (!zone || !zone.center || !cfg) return;
+        const t = context.game ? context.game.elapsedVisualTime : 0;
+        const pulse = 0.5 + 0.5 * Math.sin(t * 3.6);
+
+        ctx.save();
+        ctx.translate(zone.center.x, zone.center.y);
+        ctx.strokeStyle = calmed
+          ? `rgba(255, 224, 130, ${(0.35 + pulse * 0.25).toFixed(2)})`
+          : surging
+            ? `rgba(104, 228, 148, ${(0.42 + pulse * 0.3).toFixed(2)})`
+            : `rgba(182, 232, 210, ${(0.24 + pulse * 0.16).toFixed(2)})`;
+        ctx.lineWidth = surging ? 2.8 : 2;
+        ctx.setLineDash([8, 8]);
+        ctx.beginPath();
+        ctx.arc(0, 0, cfg.orbitRadius || 92, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      },
+
+      renderOverPlayer(ctx, context) {
+        if (!revealed) return;
+        const t = context.game ? context.game.elapsedVisualTime : 0;
+        drawGrinchCharacter(ctx, grinchX, grinchY, facingX, calmed, surging, t);
+
+        for (const sp of sparkles) {
+          const alpha = Math.max(0, sp.life / sp.maxLife);
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = sp.color;
+          ctx.beginPath();
+          ctx.arc(sp.x, sp.y, sp.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      },
+    };
+  }
+
+  /**
+   * Užregistruoja visus šiuo metu įgyvendintus Grinčo trukdžius (21/21).
    * Kiekvienas naujas trukdis pridedamas čia vienu `manager.register(...)` skambučiu.
    */
   function registerSabotages(manager) {
@@ -9047,6 +10038,7 @@
     manager.register(createGrinchDogSabotage());
     manager.register(createEnchantedClockSabotage());
     manager.register(createStolenShardSabotage());
+    manager.register(createGrinchFinaleSabotage());
   }
 
   StolenStar.SabotageManager = SabotageManager;

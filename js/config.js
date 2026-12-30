@@ -13,7 +13,7 @@
 
   const CONFIG = {
     // Pagrindinės taisyklės
-    TOTAL_TIME_SECONDS: 900, // 15 minučių (15:00 – suderinta su ~8–15 min. ekspedicijos tempu)
+    TOTAL_TIME_SECONDS: 900, // 15 minučių (15:00)
     TIMER_URGENT_SECONDS: 180, // Paskutinės 3 minutės pažymimos kaip skubios
     START_NIGHT_HOUR: 20, // Gruodžio 23 d. 20:00
     END_NIGHT_HOUR: 24, // Kūčių vidurnaktis (00:00)
@@ -47,11 +47,13 @@
     // 1 trukdis – Klampios pusnys (speedMultiplier = SNOWDRIFT_SPEED_MULTIPLIER, kol veikėjas pusnyje)
     SNOWDRIFT_SPEED_MULTIPLIER: 0.5,
     SNOWDRIFTS: [
-      { id: 'drift-yard-path', x: 1040, y: 1665, rx: 105, ry: 58, label: 'Kelias nuo dirbtuvių' },
-      { id: 'drift-lake-road', x: 2020, y: 1675, rx: 108, ry: 56, label: 'Ežero kelias' },
-      { id: 'drift-forest-trail', x: 520, y: 1215, rx: 92, ry: 56, label: 'Šiaurinis miško takas' },
-      { id: 'drift-bridge-approach', x: 865, y: 828, rx: 92, ry: 52, label: 'Takas link ledo tilto' },
-      { id: 'drift-cave-pass', x: 2690, y: 1215, rx: 94, ry: 52, label: 'Snieguota perėja link olos' },
+      { id: 'drift-yard-path', x: 1015, y: 1650, rx: 105, ry: 60, label: 'Priėjimas prie Šukės #2' },
+      { id: 'drift-lake-road', x: 1335, y: 1660, rx: 95, ry: 62, label: 'Pietinis įėjimas į užšalusį ežerą' },
+      { id: 'drift-forest-trail', x: 525, y: 1135, rx: 105, ry: 62, label: 'Šiaurinis miško takas' },
+      { id: 'drift-bridge-approach', x: 825, y: 865, rx: 100, ry: 60, label: 'Priėjimas prie Šukės #6 ir tilto' },
+      { id: 'drift-lake-north-east', x: 2210, y: 1205, rx: 86, ry: 42, label: 'Šiaurinės ežero pakrantės rytinė pusnis' },
+      { id: 'drift-lake-north-west', x: 1640, y: 1205, rx: 86, ry: 42, label: 'Šiaurinės ežero pakrantės vakarinė pusnis' },
+      { id: 'drift-lake-west-connector', x: 1345, y: 1410, rx: 56, ry: 74, label: 'Ežero jungiamojo takelio pusnis' },
     ],
 
     // 2 trukdis – Varvekliai (pavojingos zonos prie skardžių, tarpeklio ir olos angų / skliautų)
@@ -129,16 +131,16 @@
 
     // 4 trukdis – Apversti ženklai (palietus 5 s susikeičia visos judėjimo kryptys)
     INVERTED_SIGN_SETTINGS: {
-      triggerRadius: 28,
+      triggerRadius: 64,
       invertDuration: 5.0, // Krypčių apvertimo trukmė (s)
       signCooldown: 7.5, // Konkretaus ženklo atsistatymo laikas (s)
       postEffectGrace: 1.5, // Apsauginis tarpas po efekto pabaigos (s)
     },
     INVERTED_SIGNS: [
-      { id: 'sign-workshop-crossroads', x: 665, y: 1660, label: 'Kelias nuo dirbtuvių' },
-      { id: 'sign-lakeshore-road', x: 1270, y: 1650, label: 'Kelias prieš ežero pakrantę' },
-      { id: 'sign-forest-bend', x: 665, y: 920, label: 'Eglių miško kelio posūkis' },
-      { id: 'sign-bridge-entry', x: 1340, y: 780, label: 'Kelias prieš ledo tiltą' },
+      { id: 'sign-workshop-crossroads', x: 755, y: 1655, label: 'Šukės #1 kelio prieiga' },
+      { id: 'sign-lakeshore-road', x: 1215, y: 1660, label: 'Pietinis ežero įėjimo kelias' },
+      { id: 'sign-forest-bend', x: 690, y: 920, label: 'Šukės #6 miško kelio posūkis' },
+      { id: 'sign-bridge-entry', x: 1335, y: 780, label: 'Ledo tilto įėjimo kelias' },
     ],
 
     // 5 trukdis – Užrakinti vartai ir 3 rakto dalys (Grinčo olos įėjimai atsidaro surinkus 3/3)
@@ -157,16 +159,6 @@
         y: 692,
         w: 28,
         h: 182,
-      },
-      {
-        id: 'gate-cave-south',
-        label: 'Pietiniai olos vartai',
-        orientation: 'horizontal',
-        shape: 'rect',
-        x: 2610,
-        y: 1045,
-        w: 160,
-        h: 28,
       },
     ],
     KEY_PIECES: [
@@ -190,9 +182,9 @@
       },
     ],
 
-    // 6 trukdis – Žali pėdsakai ant ledo (tik Užšalusio ežero zonoje, be ledo tilto)
+    // 6 trukdis – Žali pėdsakai ant ledo (tik Užšalusio ežero zonoje, be ledo tilto ir be vakarinio apėjimo)
     THIN_ICE_SETTINGS: {
-      bounds: { x: 1550, y: 1285, w: 1540, h: 730 }, // Trapaus ledo plotas ežere (paliekant saugią pakrantę ties cp-lake)
+      bounds: { x: 1485, y: 1265, w: 1630, h: 765 }, // Trapaus ledo plotas dengia visą ežerą (paliekant saugų krantą ties cp-lake)
       safeHalfWidth: 42, // Saugaus pėdsakų koridoriaus pusplotis (px)
       crackDelay: 0.28, // Trumpas įtrūkimo laikas prieš lūžį (s)
       holeDuration: 5.5, // Po kiek sekundžių įlūžęs ledas vėl užšąla (s)
@@ -200,20 +192,22 @@
       safeReturnPos: { x: 1495, y: 1660 }, // Saugus krantas / pėdsakų pradžia prie ežero
     },
     THIN_ICE_TRACKS: [
-      // Vienas tolygus, su savimi nesipersidengiantis pėdsakų takas per visą ežerą:
-      // pakrantė (cp-lake) -> Šukė #2 -> II rakto dalis -> III rakto dalis -> pietinė olos perėja
+      // Vienintelis tolygus, vingiuotas pėdsakų takas per visą ežerą (be antro „greitojo“ kelio):
+      // pakrantė (cp-lake) -> Šukė #3 -> netikra šukė #3 -> Šukė #4 -> II rakto dalis -> III rakto dalis -> Šukė #5 -> šiaurinė ežero pakrantė
       [
         [1495, 1660],
-        [1790, 1675],
-        [2080, 1665],
+        [1740, 1690],
+        [1920, 1815],
+        [2130, 1740],
         [2285, 1635],
         [2540, 1685],
-        [2810, 1785],
+        [2760, 1835],
         [2955, 1875],
         [3030, 1640],
         [2925, 1385],
-        [2710, 1320],
+        [2745, 1330],
         [2690, 1265],
+        [2665, 1205],
       ],
     ],
 
@@ -232,7 +226,7 @@
         locationLabel: 'Dirbtuvių kiemo pietinis pakraštys',
         noteTitle: 'Suodinas raštelis #1',
         noteText:
-          '„Prieš 50 metų jis nusileido nuo Ledinio kalno ne vogti — o ieškoti vienos dovanos, kurios jam niekas neįteikė.“',
+          '„Prieš penkiasdešimt metų jis leidosi žemyn ne vogti – o patikrinti, ar kas nors dar prisimena jo vardą.“',
       },
       {
         id: 'fake-shard-2',
@@ -241,7 +235,7 @@
         locationLabel: 'Eglių miško rytinė laukymė',
         noteTitle: 'Suodinas raštelis #2',
         noteText:
-          '„Kalėdų Senelio sąraše prieš 50 metų vienas vardas liko sulietas sniegu. Nuo tos nakties kalne užgeso paskutinė šviesa.“',
+          '„Dovanų knygoje vienas įrašas liko sulietas sniegu – todėl vieni sako, kad jį išbraukė, o kiti, kad pametė.“',
       },
       {
         id: 'fake-shard-3',
@@ -250,7 +244,7 @@
         locationLabel: 'Užšalusio ežero žalių pėdsakų pakraštys',
         noteTitle: 'Suodinas raštelis #3',
         noteText:
-          '„Virš šio ežero prieš 50 metų praskriejo rogės, o į sniegą nukrito žalias ryšulėlis su apledėjusiu kaspinu.“',
+          '„Sako, kad rogės virš ežero numetė dovaną, bet po ledu liko tik tuščias kaspinas ir skubus apsisukimas.“',
       },
       {
         id: 'fake-shard-4',
@@ -259,7 +253,7 @@
         locationLabel: 'Grinčo olos saugi uolienų niša',
         noteTitle: 'Suodinas raštelis #4',
         noteText:
-          '„Penkiasdešimt žiemų jis saugojo suodžiais apteptą laišką — ne iš pykčio, o kad nepamirštų, ko kadaise laukė.“',
+          '„Uoloje saugomas ne lobis – tik popierius, kurio taip ir nedrįso išsiųsti į dirbtuves.“',
       },
     ],
 
@@ -305,15 +299,26 @@
         h: 136,
       },
       {
-        id: 'mound-cave-pass',
-        label: 'Pietinė olos perėja',
+        id: 'mound-lake-north-east',
+        label: 'Šiaurinė ežero pakrantė',
+        orientation: 'vertical',
+        shape: 'rect',
+        jumpable: true,
+        x: 1960,
+        y: 1152,
+        w: 34,
+        h: 106,
+      },
+      {
+        id: 'mound-lake-north-west',
+        label: 'Ežero jungiamasis takelis',
         orientation: 'horizontal',
         shape: 'rect',
         jumpable: true,
-        x: 2612,
-        y: 1122,
-        w: 156,
-        h: 36,
+        x: 1275,
+        y: 1280,
+        w: 130,
+        h: 32,
       },
     ],
 
@@ -326,36 +331,48 @@
     GREEN_FOG_CLOUDS: [
       {
         id: 'fog-forest-clearing',
-        label: 'Eglių miško proskyna',
-        x: 625, // Centruota tiesiai virš šiaurinio miško kelio (praplėtus 1.5× -> 938, 1523)
-        y: 1015,
+        label: 'Šukės #7 miško priėjimas',
+        x: 515, // Dengia priėjimą prie Šukės #7, bet neuždengia pačios šukės (350, 810)
+        y: 845,
         r: 56,
-        driftX: 155, // Pilnai perskrenda visą kelią iš vienos pusės į kitą ir atlaisvina kraštuose
+        driftX: 110,
         driftY: 20,
-        speed: 0.60,
+        speed: 0.6,
         phase: 0,
       },
       {
         id: 'fog-forest-north',
-        label: 'Šiaurinis miško perėjimas',
-        x: 815,
-        y: 530,
-        r: 54,
-        driftX: 150, // Pilnai perskrenda šiaurinį miško perėjimą (saugiai nepasiekiant fake-shard-2)
-        driftY: 22,
+        label: 'Šukės #8 ir laikrodžio koridorius',
+        x: 760,
+        y: 550,
+        r: 56,
+        driftX: 170,
+        driftY: 24,
         speed: 0.56,
         phase: 2.1,
       },
       {
         id: 'fog-cave-approach',
-        label: 'Šiaurinė ežero prieiga prie olos',
-        x: 2690, // Centruota tiesiai prieš pietinį olos įėjimą (praplėtus 1.5× -> 4035, 1838)
-        y: 1225,
-        r: 50,
-        driftX: 175, // Pilnai perskrenda visą 240 px pietinį olos įėjimą (3915..4155)
+        label: 'Pietinė olos perėja prie #11',
+        x: 2690, // Atskirtas nuo pusnies (y: 1110), bet dengia pietinį įėjimą
+        y: 1235,
+        r: 56,
+        driftX: 185,
         driftY: 16,
         speed: 0.58,
         phase: 4.2,
+      },
+      {
+        id: 'fog-grinch-finale',
+        label: 'Grinčo finalo rūkas',
+        isCaveFinaleFog: true,
+        x: 2815,
+        y: 470,
+        r: 44,
+        driftX: 35,
+        driftY: 58,
+        speed: 0.72,
+        phase: 1.2,
       },
     ],
 
@@ -503,12 +520,12 @@
       giftPickup: 25,
     },
     GIFT_PICKUPS: [
-      { id: 'gift-1', x: 560, y: 1620, value: 25, color: '#e05353', ribbon: '#ffd966' },
-      { id: 'gift-2', x: 1185, y: 1715, value: 25, color: '#4db886', ribbon: '#ffe27a' },
-      { id: 'gift-3', x: 1410, y: 1565, value: 25, color: '#5b9ee6', ribbon: '#ffd966' },
-      { id: 'gift-4', x: 465, y: 1110, value: 25, color: '#d96b96', ribbon: '#ffe27a' },
+      { id: 'gift-1', x: 520, y: 1755, value: 25, color: '#e05353', ribbon: '#ffd966' },
+      { id: 'gift-2', x: 1185, y: 1775, value: 25, color: '#4db886', ribbon: '#ffe27a' },
+      { id: 'gift-3', x: 1410, y: 1555, value: 25, color: '#5b9ee6', ribbon: '#ffd966' },
+      { id: 'gift-4', x: 415, y: 1085, value: 25, color: '#d96b96', ribbon: '#ffe27a' },
       { id: 'gift-5', x: 910, y: 690, value: 25, color: '#e05353', ribbon: '#9fe4ff' },
-      { id: 'gift-6', x: 2690, y: 1320, value: 25, color: '#4db886', ribbon: '#ffd966' },
+      { id: 'gift-6', x: 1425, y: 1790, value: 25, color: '#4db886', ribbon: '#ffd966' },
     ],
 
     // 13 trukdis – Pikti pingvinai (kiekvienas turi savo prižiūrimos zonos spindulį ir prašo atskiros 50 tšk. dovanos)
@@ -523,12 +540,14 @@
     ANGRY_PENGUINS: [
       { id: 'penguin-lake-west', zoneId: 'frozen_lake', x: 1920, y: 1680, patrolRx: 34, patrolRy: 22, guardRadius: 485, phase: 0.0 },
       { id: 'penguin-lake-east', zoneId: 'frozen_lake', x: 2560, y: 1580, patrolRx: 34, patrolRy: 22, guardRadius: 485, phase: 2.3 },
-      { id: 'penguin-bridge', zoneId: 'ice_bridge', x: 1890, y: 780, patrolRx: 44, patrolRy: 16, guardRadius: 340, phase: 0.9 },
+      { id: 'penguin-lake-north', zoneId: 'frozen_lake', x: 2990, y: 1585, patrolRx: 24, patrolRy: 30, guardRadius: 255, phase: 1.4 },
+      { id: 'penguin-bridge', zoneId: 'ice_bridge', x: 1715, y: 780, patrolRx: 40, patrolRy: 16, guardRadius: 260, phase: 0.9 },
+      { id: 'penguin-cave-approach', zoneId: 'ice_bridge', x: 2115, y: 780, patrolRx: 28, patrolRy: 14, guardRadius: 240, phase: 3.1 },
     ],
 
     // 14 trukdis – Grinčo juokas (prie olos ir oloje iš dangaus krenta didelės „CHA“ raidės-kliūtys)
     GRINCH_LAUGH_SETTINGS: {
-      activeBounds: { x: 1850, y: 80, w: 1390, h: 1180 }, // Olos prieigos (tilto galas, pietinė perėja) ir visa Grinčo ola
+      activeBounds: { x: 1850, y: 80, w: 1390, h: 1180 }, // Olos prieigos (tilto galas) ir visa Grinčo ola
       initialWaveDelay: 1.5, // Pirmoji juoko banga įžengus į olos prieigas (s)
       waveIntervalMin: 5.4,
       waveIntervalMax: 7.4,
@@ -574,10 +593,19 @@
       barrier: {
         id: 'enchanted-forest-barrier',
         shape: 'rect',
-        x: 1151, // Centras praplėtus 1.5× -> X: 1743
+        x: 1151,
         y: 0, // Nuo pat žemėlapio viršaus (neįmanoma apeiti iš viršaus)
         w: 22,
-        h: 1240, // Iki Y: 1860 (praplėtus 1.5×) – apatinės miško ribos
+        h: 1143, // Iki užlenkimo taško Y: 2001 (scaled)
+      },
+      // Užlenkta horizontali atšaka iki tarpeklio / olos krašto (X: 2436..2450 • Y: 2001)
+      barrierExtension: {
+        id: 'enchanted-forest-barrier-ext',
+        shape: 'rect',
+        x: 1151,
+        y: 1136,
+        w: 249,
+        h: 15,
       },
       trees: [
         {
@@ -621,8 +649,8 @@
 
     // 16 trukdis – Sunkėjanti dovana (2 atskiros dovanos: link ežero ir link miško; kas 3.5 s jos sunkėja ir lėtina veikėją)
     HEAVY_GIFT: {
-      pickupRadius: 34,
-      deliveryRadius: 42,
+      pickupRadius: 62,
+      deliveryRadius: 48,
       heavierInterval: 3.5, // Kas kiek sekundžių dovana pasunkėja 1 lygiu (s) – truputį ilgesnis nei tiesaus ėjimo laikas
       // Greičio daugikliai pagal svorio lygį (0 -> 1 -> 2 -> 3 -> 4; apatinė riba 38%)
       speedSteps: [0.95, 0.80, 0.66, 0.52, 0.38],
@@ -631,8 +659,8 @@
         {
           id: 'heavy-gift-lake',
           name: 'ežero pakrantės',
-          pickup: { x: 560, y: 1692 }, // Tiesiai ant dirbtuvių kelio į rytus (praplėtus 1.5× -> 840, 2538)
-          delivery: { x: 1410, y: 1810 }, // Snieguota ežero pakrantė rytuose (praplėtus 1.5× -> 2115, 2715)
+          pickup: { x: 615, y: 1680 }, // Ant dirbtuvių kelio į rytus (atskirai nuo ženklo ir Šukės #1)
+          delivery: { x: 1455, y: 1665 }, // Ties pietinio praėjimo į užšalusį ežerą pradžia
           boxColor: '#b82538',
           boxFlashColor: '#d93b4b',
           boxStroke: '#70121f',
@@ -642,8 +670,8 @@
         {
           id: 'heavy-gift-forest',
           name: 'eglių miško',
-          pickup: { x: 565, y: 1475 }, // Prie šiaurinio išėjimo iš dirbtuvių kiemo link miško (praplėtus 1.5× -> 848, 2213)
-          delivery: { x: 755, y: 815 }, // Atvira eglių miško proskyna ties kelio posūkiu (praplėtus 1.5× -> 1133, 1223)
+          pickup: { x: 525, y: 1320 }, // Siauras šiaurinis įėjimas iš dirbtuvių į eglių mišką
+          delivery: { x: 755, y: 785 }, // Prie miško kelio posūkio link užburtų eglučių
           boxColor: '#255da8',
           boxFlashColor: '#3b82d6',
           boxStroke: '#12315c',
@@ -710,9 +738,9 @@
       startWarning: 'Grinčas užbūrė laikrodį – laikas bėga 2× greičiau! Surask ir pataisyk laikrodį.',
     },
 
-    // 20 trukdis – Pavogta šukė (radus Šukę #10 ją pagriebia paslaptingas šešėlis; pasivijus paaiškėja, kad tai elfas)
+    // 20 trukdis – Pavogta šukė (radus Šukę #9 ją pagriebia paslaptingas šešėlis; pasivijus paaiškėja, kad tai elfas)
     STOLEN_SHARD: {
-      targetShardId: 10, // Pririšta prie Šukės #10 ant Griūvančio ledo tilto (su saugiu fallback jei nerandama)
+      targetShardId: 9, // Pririšta prie Šukės #9 ant Griūvančio ledo tilto (su saugiu fallback pagal zoną/ID)
       shadowSpeed: 138, // Šiek tiek lėtesnis nei bazinis veikėjo greitis (175 px/s), kad būtų realu pasivyti
       catchRadius: 42, // Atstumas, kuriame veikėjas pagauna bėgantį šešėlį
       escapeGrace: 0.75, // Trumpas pradžios langas, kad šešėlis spėtų atšokti nuo veikėjo
@@ -730,7 +758,7 @@
         { x: 2020, y: 748 },
       ],
       elfWhisper: '„Kalėdų Senelis liepė jos neatiduoti.“',
-      chaseToast: 'Paslaptingas šešėlis pagriebė Šukę #10 ir paspruko! Pasek jo pėdsakus ir pasivyk!',
+      chaseToast: 'Paslaptingas šešėlis pagriebė Šukę #9 ir paspruko! Pasek jo pėdsakus ir pasivyk!',
     },
 
     // Griūvančio ledo tilto mechanika (nejudant ant tilto: 1 s įskilimas -> dar 1 s lūžis -> -1 snaigė)
@@ -744,6 +772,30 @@
       eastInset: 18, // Saugus tarpas nuo tilto rytinio krašto (px, unscaled)
       westReturnPos: { x: 1330, y: 780 }, // Saugi tilto pradžia vakarų pusėje (prieš tiltą)
       eastReturnPos: { x: 2208, y: 780 }, // Saugi tilto pradžia rytų pusėje (jei įžengta iš olos pusės)
+    },
+
+    // Olos finalo slenkstis prie Šukės #12 (paruošta 21-ojo trukdžio prijungimui, neardant #10 ir #11)
+    CAVE_FINALE_ZONE: {
+      shardId: 12,
+      center: { x: 2960, y: 420 }, // Tikslus Šukės #12 centras Grinčo olos gilumoje
+      triggerRadius: 145, // Susidūrimo / slenksčio zona aplink #12 (toli nuo #10 [2475,285] ir #11 [2770,840])
+      thresholdX: 2815, // Slenksčio riba įeinant į olos gilumą prie #12
+      yMin: 220,
+      yMax: 620,
+    },
+
+    // 21 trukdis – Finalinis susidūrimas su Grinču oloje prie Šukės #12
+    GRINCH_FINALE: {
+      shardId: 12,
+      orbitRadius: 92, // Kompaktiškas ratukas aplink #12 (viduje triggerRadius: 254 px, neblokuoja atsitraukimo)
+      orbitSpeed: 1.05,
+      interactRadius: 148, // Atstumas, kuriame pasirodo E veiksmas „Paduoti 1976 m. nuotrauką“
+      contactRadius: 34, // Švelnus kontaktinis atstumas (be game over kilpos ir be kovos mygtukų)
+      waveSurgeDuration: 4.4, // Suintensyvėjusių olos pavojų fazė (s)
+      waveWindowDuration: 3.4, // Trumpas ramesnis langas priėjimui prie E veiksmo (s)
+      grinchLetterTitle: 'Grinčo laiškas Kalėdų Seneliui',
+      grinchLetterText:
+        '„Kalėdų Seneli, 1976-aisiais aš laukiau ne dovanų – laukiau, kad grįši, kai nurims pūga. Kai nebegrįžai, maniau, kad buvau ištrintas. Štai šukė, kurią saugojau – tik nepalik dar vieno vaiko tamsoje.“',
     },
 
     // 5 šiaurės zonos pagal GAME_SPEC.md (praplėsta erdvė 3300×2200)
@@ -815,6 +867,8 @@
       // Sniego takas nuo dirbtuvių iki ežero pakrantės ir į mišką
       { type: 'path', points: [[420, 1700], [830, 1675], [1335, 1655], [1495, 1660]] },
       { type: 'path', points: [[420, 1700], [495, 1300], [665, 920], [990, 770], [1405, 780]] },
+      // Šiaurinės ežero pakrantės sausumos takas (išlipimas nuo ežero ledo ir grįžimas pakrante link dirbtuvių kelio)
+      { type: 'path', points: [[2665, 1205], [2250, 1205], [1780, 1205], [1400, 1220], [1335, 1430], [1335, 1655]] },
       // Užšalusio ežero ledo paviršius
       { type: 'ice_sheet', x: 1450, y: 1260, w: 1680, h: 780, radius: 70 },
       // Tarpeklis po Griūvančiu ledo tiltu
@@ -870,7 +924,6 @@
       { shape: 'circle', kind: 'pine', x: 965, y: 1455, r: 32 },
       { shape: 'circle', kind: 'pine', x: 905, y: 1920, r: 38 },
       { shape: 'circle', kind: 'pine', x: 1110, y: 1965, r: 34 },
-      { shape: 'circle', kind: 'rock', x: 1165, y: 1380, r: 36 },
 
       // Užšalusio ežero atviros properšos (gilus vanduo) ir pakrantės uolos
       { shape: 'circle', kind: 'water_hole', x: 1840, y: 1460, r: 66 },
@@ -900,34 +953,60 @@
       { shape: 'rect', kind: 'chasm_wall', x: 1400, y: 0, w: 780, h: 706 },
       { shape: 'rect', kind: 'chasm_wall', x: 1400, y: 854, w: 780, h: 286 },
 
-      // Grinčo olos uolienos ir vidinės kolonos
+      // Grinčo olos uolienos ir vidinės kolonos (pietinis įėjimas uždarytas – įėjimas tik per vakarinius vartus su 3 raktais)
       { shape: 'rect', kind: 'cave_wall', x: 2180, y: 0, w: 1120, h: 132 },
       { shape: 'rect', kind: 'cave_wall', x: 3175, y: 132, w: 125, h: 1008 },
       { shape: 'rect', kind: 'cave_wall', x: 2180, y: 132, w: 96, h: 560 },
       { shape: 'rect', kind: 'cave_wall', x: 2180, y: 874, w: 430, h: 266 },
-      { shape: 'rect', kind: 'cave_wall', x: 2770, y: 985, w: 405, h: 155 },
+      { shape: 'rect', kind: 'cave_wall', x: 2610, y: 985, w: 565, h: 155 },
       { shape: 'circle', kind: 'cave_pillar', x: 2565, y: 455, r: 46 },
       { shape: 'circle', kind: 'cave_pillar', x: 2915, y: 675, r: 44 },
       { shape: 'circle', kind: 'cave_pillar', x: 2825, y: 310, r: 38 },
     ],
 
-    // Pilna 12 šukių istorijos duomenų bazė (4 aktyvuotos žemėlapyje MVP testavimui)
+    // Pilna ir nuosekli 1–12 šukių istorijos duomenų bazė (visos 12 aktyvuotos žemėlapyje)
     SHARDS: [
       {
         id: 1,
         enabledInMvp: true,
         zoneId: 'workshop',
         zoneName: 'Kalėdų Senelio dirbtuvių apylinkės',
-        x: 825,
-        y: 1690,
+        x: 860,
+        y: 1695,
         title: 'Pajuodęs sniegas prie dirbtuvių',
         illustrationType: 'workshop_tracks',
         storyText:
-          'Prie dirbtuvių vartų šukė dar šilta nuo Kelrodės šviesos. Sniege šalia jos įspausti ne tik ilgi žali pėdsakai, bet ir apdegusios skiautės iš labai seno Kalėdų laiško, rašyto vaikiška rašysena prieš penkiasdešimt metų.',
+          'Prie vartų pirmoji šukė dar šilta nuo Kelrodės šviesos. Sniege šalia jos – ilgi žali pėdsakai ir apdegusios skiautės iš 1976-ųjų laiško, rašyto vaikiška ranka. Šį vakarą čia atėjo ne pyktis, o sena skola.',
         clueSummary: 'Šalia žalių pėdsakų rasta 50 metų senumo vaikiško Kalėdų laiško skiautė.',
       },
       {
         id: 2,
+        enabledInMvp: true,
+        zoneId: 'workshop',
+        zoneName: 'Kalėdų Senelio dirbtuvių apylinkės',
+        x: 1120,
+        y: 1545,
+        title: 'Senasis dovanų registras',
+        illustrationType: 'workshop_tracks',
+        storyText:
+          'Šukė apšviečia išplėštą 1976-ųjų knygos lapą. Visi kaimeliai išbraukti auksiniu rašalu, išskyrus vieną eilutę šiauriausiame slėnyje, kur prie vardo liko pieštuku brūkštelėtas klaustukas.',
+        clueSummary: '1976 m. dovanų knygoje liko vienas nepristatytas adresas šiauriniame slėnyje.',
+      },
+      {
+        id: 3,
+        enabledInMvp: true,
+        zoneId: 'frozen_lake',
+        zoneName: 'Užšalęs ežeras',
+        x: 1920,
+        y: 1815,
+        title: 'Sušalęs elnių varpelis',
+        illustrationType: 'frozen_lake',
+        storyText:
+          'Po plonu šerkšnu suvirpa įšalęs varinis varpelis. Jo garsas grąžina į 1976-ųjų Kūčių naktį, kai staigi pūga privertė roges sukti atgal.',
+        clueSummary: '1976 m. Kūčių naktį kilusi audra privertė roges nutraukti kelionę į šiaurinį slėnį.',
+      },
+      {
+        id: 4,
         enabledInMvp: true,
         zoneId: 'frozen_lake',
         zoneName: 'Užšalęs ežeras',
@@ -936,90 +1015,38 @@
         title: 'Atspindys po skaidriu ledu',
         illustrationType: 'frozen_lake',
         storyText:
-          'Tarp užšalusio ežero įtrūkimų žėrinti šukė primena skaidrų veidrodį. Joje matyti praeities blyksnis: vieną pūgotą Kūčių naktį rogės pralėkė virš šio ežero ir pametė nedidelį žalią ryšulėlį, kurio niekas negrįžo ieškoti.',
+          'Tarp ledo įtrūkimų šmėsteli tas pats vakaras: apsisukdamos rogės pametė mažą žalią ryšulėlį su auksiniu kaspinu, kurį akimirksniu užpustė sniegas.',
         clueSummary: 'Prieš 50 metų Kūčių naktį rogės virš ežero pametė dovaną, kurios niekas nebeieškojo.',
-      },
-      {
-        id: 3,
-        enabledInMvp: true,
-        zoneId: 'pine_forest',
-        zoneName: 'Užburtas eglių miškas',
-        x: 510,
-        y: 465,
-        title: 'Įrėžtas pažadas eglės žievėje',
-        illustrationType: 'pine_carving',
-        storyText:
-          'Giliai užburtame eglių miške, ant seniausios eglės kamieno, po šerkšnu išliko įrėžti metai ir žodžiai: „Kalėdų Senelis pažadėjo sugrįžti kitą žiemą.“ Šukės šviesa atskleidžia, kad pažadas buvo pamirštas per didžiąją pūgą.',
-        clueSummary: 'Ant senos eglės likęs 50 metų senumo įrašas apie neįvykdytą pažadą sugrįžti.',
-      },
-      {
-        id: 4,
-        enabledInMvp: true,
-        zoneId: 'grinch_cave',
-        zoneName: 'Grinčo ola',
-        x: 2960,
-        y: 420,
-        title: 'Sustojusi muzikinė dėžutė',
-        illustrationType: 'cave_musicbox',
-        storyText:
-          'Grinčo olos gilumoje šukė gulėjo šalia surūdijusios, bet kruopščiai saugomos muzikinės dėžutės. Ant jos dangtelio išgraviruotas elfų dirbtuvių ženklas – Grinčas nesunaikino žvaigždės iš piktumo; jis norėjo, kad Senelis pats ateitų ir prisimintų.',
-        clueSummary: 'Grinčas saugo seną dirbtuvių muzikinę dėžutę – jis nori, kad Senelis prisimintų pamirštą pažadą.',
       },
       {
         id: 5,
         enabledInMvp: true,
-        zoneId: 'workshop',
-        zoneName: 'Kalėdų Senelio dirbtuvių apylinkės',
-        x: 1080,
-        y: 1580,
-        title: 'Senasis dovanų registras',
-        illustrationType: 'workshop_tracks',
-        storyText:
-          'Išplėštas puslapis iš 1976-ųjų dovanų knygos rodo vieną neišbrauktą eilutę šiauriausiame slėnyje. Prie vardo liko tik pieštuku brūkštelėtas klaustukas.',
-        clueSummary: '1976 m. dovanų knygoje liko vienas nepristatytas adresas šiauriniame slėnyje.',
-      },
-      {
-        id: 6,
-        enabledInMvp: false,
         zoneId: 'frozen_lake',
         zoneName: 'Užšalęs ežeras',
-        x: 1680,
-        y: 1790,
-        title: 'Sušalęs elnių varpelis',
-        illustrationType: 'frozen_lake',
-        storyText:
-          'Lede įšalęs varinis elnių varpelis rodo, kad tądien roges ištiko baisi audra ir jos turėjo skubiai pasukti atgal į dirbtuves.',
-        clueSummary: 'Audra privertė roges skubiai grįžti, nutraukdama kelionę į šiaurinį slėnį.',
-      },
-      {
-        id: 7,
-        enabledInMvp: false,
-        zoneId: 'frozen_lake',
-        zoneName: 'Užšalęs ežeras',
-        x: 2120,
-        y: 1385,
+        x: 2745,
+        y: 1330,
         title: 'Žibinto alyvos dėmė',
         illustrationType: 'frozen_lake',
         storyText:
-          'Šukėje atsispindi vienišas žibintas ant kranto – kažkas visą Kūčių naktį iki ryto laukė šviesos danguje.',
-        clueSummary: 'Kažkas visą Kūčių naktį su žibintu laukė nesugrįžusių rogių.',
+          'Toliau ant kranto – blėstanti alyvos dėmė ir apledėjęs dagtis. Mažas žalias šešėlis išstovėjo čia iki ryto, laukdamas nebegrįžusios šviesos.',
+        clueSummary: 'Kažkas visą Kūčių naktį su žibintu laukė nesugrįžusių Senelio rogių.',
       },
       {
-        id: 8,
-        enabledInMvp: false,
+        id: 6,
+        enabledInMvp: true,
         zoneId: 'pine_forest',
         zoneName: 'Užburtas eglių miškas',
-        x: 885,
-        y: 895,
+        x: 945,
+        y: 905,
         title: 'Pamestas vilnonis šalikas',
         illustrationType: 'pine_carving',
         storyText:
-          'Tarp šakų įstrigusi žalsvo audinio skiautė byloja, kad Grinčas mišku keliavo ne vogdamas, o lankydamas senas vaikystės vietas.',
-        clueSummary: 'Grinčas išsaugojo vaikystės maršrutą per eglių mišką.',
+          'Tarp eglių šakų įstrigusi žalsva skiautė kvepia sakais ir dūmais. Grinčas šiuo mišku vaikščiojo ne plėšikauti, o ieškoti bent vieno ženklo, kad nėra pamirštas.',
+        clueSummary: 'Grinčas dešimtmečius lankė savo vaikystės maršrutą per eglių mišką.',
       },
       {
-        id: 9,
-        enabledInMvp: false,
+        id: 7,
+        enabledInMvp: true,
         zoneId: 'pine_forest',
         zoneName: 'Užburtas eglių miškas',
         x: 350,
@@ -1027,11 +1054,24 @@
         title: 'Elfų pašto antspaudas',
         illustrationType: 'pine_carving',
         storyText:
-          'Samanose rastas senas pašto antspaudas paaiškina, kodėl kiti laiškai nepasiekė Senelio – kelias per šiaurės mišką buvo užpustytas dešimtmečiams.',
-        clueSummary: 'Užpustytas pašto kelias sulaikė vėlesnius laiškus iš šiaurės.',
+          'Po samanomis guli apkerpėjęs antspaudas ir sudrėkęs krepšys. Laiškai į dirbtuves buvo rašomi ne vienerius metus, bet užpustytas kelias jų taip ir nepraleido.',
+        clueSummary: 'Užpustytas šiaurės pašto kelias dešimtmečiams sulaikė visus vėlesnius Grinčo laiškus.',
       },
       {
-        id: 10,
+        id: 8,
+        enabledInMvp: true,
+        zoneId: 'pine_forest',
+        zoneName: 'Užburtas eglių miškas',
+        x: 310,
+        y: 215,
+        title: 'Įrėžtas pažadas eglės žievėje',
+        illustrationType: 'pine_carving',
+        storyText:
+          'Seniausios eglės žievėje po šerkšnu matyti „1976“ ir žodžiai: „Kalėdų Senelis pažadėjo sugrįžti kitą žiemą.“ Pažadas liko nepaliestas tik todėl, kad jį užmiršo laikas.',
+        clueSummary: 'Ant senos eglės likęs 1976 m. įrašas apie neįvykdytą pažadą sugrįžti.',
+      },
+      {
+        id: 9,
         enabledInMvp: true,
         zoneId: 'ice_bridge',
         zoneName: 'Griūvantis ledo tiltas',
@@ -1040,12 +1080,12 @@
         title: 'Įtrūkęs tilto turėklas',
         illustrationType: 'frozen_lake',
         storyText:
-          'Virš tarpeklio Grinčas tyčia paliko saugų takelį per tiltą – jis norėjo, kad keliautojas pasiektų olą ir išklausytų visą tiesą.',
-        clueSummary: 'Tilte paliktas kelias rodo, kad Grinčas laukia dialogo.',
+          'Ledas traška, bet vidurinė juosta sutvirtinta paties Grinčo, kad praeitum. O elfo šnabždesys („Kalėdų Senelis liepė jos neatiduoti.“) išduoda, kad tiesa nepatogi ir pačioms dirbtuvėms.',
+        clueSummary: 'Grinčas paliko kelią į olą atvirą, nes norėjo, kad tiesa apie 1976-uosius būtų išgirsta.',
       },
       {
-        id: 11,
-        enabledInMvp: false,
+        id: 10,
+        enabledInMvp: true,
         zoneId: 'grinch_cave',
         zoneName: 'Grinčo ola',
         x: 2475,
@@ -1053,12 +1093,12 @@
         title: 'Nupieštas žvaigždėlapis',
         illustrationType: 'cave_musicbox',
         storyText:
-          'Ant olos sienos anglimi nupiešta Kelrodė žvaigždė – visos 12 jos dalių sužymėtos taip, kad tik atkaklus elfas surastų jas iki vidurnakčio.',
-        clueSummary: 'Olos sienoje nupieštas visas 12 šukių žemėlapis.',
+          'Ant olos sienos anglimi išbraižyta visa Kelrodė žvaigždė su dvylika žymų. Tai ne spąstai, o kelias, kuriuo Grinčas kvietė pereiti iki vidurnakčio.',
+        clueSummary: 'Olos sienoje anglimi nupieštas visų 12 šukių ir praeities prisiminimų žemėlapis.',
       },
       {
-        id: 12,
-        enabledInMvp: false,
+        id: 11,
+        enabledInMvp: true,
         zoneId: 'grinch_cave',
         zoneName: 'Grinčo ola',
         x: 2770,
@@ -1066,8 +1106,21 @@
         title: 'Paskutinis atleidimo raštelis',
         illustrationType: 'cave_musicbox',
         storyText:
-          'Paskutinė šukė apšviečia trumpą raštelį: „Jei grąžinsi žvaigždę į dangų, uždek ją ir tiems, kuriuos kadaise pamiršai.“',
-        clueSummary: 'Tikroji Grinčo žinia: žvaigždė turi šviesti ir kadaise pamirštiems.',
+          'Prie uolos nišos – suodžiais suteptas lapas: „Jei grąžinsi Kelrodę žvaigždę į dangų, uždek ją ir tiems, kuriuos kadaise pamiršai.“ Šilti pėdsakai veda gilyn.',
+        clueSummary: 'Grinčo žinia aiški: žvaigždė turi šviesti ir kadaise pamirštiems.',
+      },
+      {
+        id: 12,
+        enabledInMvp: true,
+        zoneId: 'grinch_cave',
+        zoneName: 'Grinčo ola',
+        x: 2960,
+        y: 420,
+        title: 'Sustojusi muzikinė dėžutė',
+        illustrationType: 'cave_musicbox',
+        storyText:
+          'Gilumoje šukė guli šalia surūdijusios, bet saugomos muzikinės dėžutės su dirbtuvių ženklu. Grinčas norėjo ne sudaužyti Kalėdas, o priversti prisiminti – už kelių žingsnių laukia susitikimas.',
+        clueSummary: 'Olos gilumoje saugoma sena muzikinė dėžutė atskleidžia visą tiesą ir ruošia finalą oloje.',
       },
     ],
   };
@@ -1248,6 +1301,15 @@
         et.barrier.y = sc(et.barrier.y);
         et.barrier.h = sc(et.barrier.h);
       }
+      if (et.barrierExtension) {
+        const startX = et.barrier ? et.barrier.x : sc(et.barrierExtension.x);
+        const endX = Math.max(2450, sc(et.barrierExtension.x + et.barrierExtension.w));
+        const bendY = et.barrier ? et.barrier.y + et.barrier.h : 2001;
+        et.barrierExtension.x = startX;
+        et.barrierExtension.y = bendY - 13;
+        et.barrierExtension.w = endX - startX;
+        et.barrierExtension.h = 26;
+      }
       const offsets = [
         [-56, -115],
         [56, -115],
@@ -1328,9 +1390,16 @@
       cfg.ICE_BRIDGE_COLLAPSE.westInset = sc(cfg.ICE_BRIDGE_COLLAPSE.westInset || 58);
       cfg.ICE_BRIDGE_COLLAPSE.eastInset = sc(cfg.ICE_BRIDGE_COLLAPSE.eastInset || 18);
     }
+    if (cfg.CAVE_FINALE_ZONE) {
+      scalePoint(cfg.CAVE_FINALE_ZONE.center);
+      cfg.CAVE_FINALE_ZONE.triggerRadius = sc(cfg.CAVE_FINALE_ZONE.triggerRadius || 145);
+      cfg.CAVE_FINALE_ZONE.thresholdX = sc(cfg.CAVE_FINALE_ZONE.thresholdX || 2815);
+      cfg.CAVE_FINALE_ZONE.yMin = sc(cfg.CAVE_FINALE_ZONE.yMin || 220);
+      cfg.CAVE_FINALE_ZONE.yMax = sc(cfg.CAVE_FINALE_ZONE.yMax || 620);
+    }
   }
 
-  applyWorldScale(CONFIG, 1.5);
+  applyWorldScale(CONFIG, 1.75);
 
   StolenStar.CONFIG = CONFIG;
 })(window);

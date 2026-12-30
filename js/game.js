@@ -264,6 +264,38 @@
             <polygon points="346,96 352,110 366,112 356,121 359,135 346,128 333,135 336,121 326,112 340,110" fill="#f6d172"/>
           </svg>
         `;
+      case 'grinch_letter_box':
+        return `
+          <svg viewBox="0 0 540 150" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="letterBg" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#101822"/>
+                <stop offset="100%" stop-color="#1f2e3b"/>
+              </linearGradient>
+              <radialGradient id="letterGlow" cx="50%" cy="56%" r="48%">
+                <stop offset="0%" stop-color="#ffd97a" stop-opacity="0.42"/>
+                <stop offset="55%" stop-color="#68c28e" stop-opacity="0.22"/>
+                <stop offset="100%" stop-color="#101822" stop-opacity="0"/>
+              </radialGradient>
+            </defs>
+            <rect width="540" height="150" fill="url(#letterBg)"/>
+            <rect width="540" height="150" fill="url(#letterGlow)"/>
+            <!-- Open wooden music box with letter -->
+            <rect x="148" y="88" width="118" height="40" rx="5" fill="#6b4b31" stroke="#d8ab62" stroke-width="2"/>
+            <path d="M148 88 L168 54 L286 54 L266 88 Z" fill="#4f3622" stroke="#d8ab62" stroke-width="1.6"/>
+            <circle cx="207" cy="108" r="6" fill="#ffd97a"/>
+            <!-- Letter to Santa -->
+            <rect x="282" y="42" width="122" height="84" rx="5" fill="#f6ebd0" stroke="#c89e5a" stroke-width="2"/>
+            <path d="M282 46 L343 84 L404 46" fill="none" stroke="#c89e5a" stroke-width="1.8"/>
+            <circle cx="343" cy="84" r="8" fill="#c43b42" stroke="#ffd97a" stroke-width="1.4"/>
+            <line x1="298" y1="102" x2="388" y2="102" stroke="#8a7456" stroke-width="2" stroke-linecap="round"/>
+            <line x1="298" y1="112" x2="368" y2="112" stroke="#8a7456" stroke-width="2" stroke-linecap="round"/>
+            <!-- Warm golden star glow -->
+            <polygon points="112,50 118,64 133,66 122,76 125,90 112,82 99,90 102,76 91,66 106,64" fill="#ffe69a"/>
+            <text x="232" y="42" fill="#9ae8be" font-size="16" opacity="0.85">♪</text>
+            <text x="422" y="62" fill="#ffe69a" font-size="15" opacity="0.85">✦</text>
+          </svg>
+        `;
       case 'cave_musicbox':
       default:
         return `
@@ -320,6 +352,8 @@
         shards: document.getElementById('hud-shards'),
         keys: document.getElementById('hud-keys'),
         keyChip: document.getElementById('hud-key-chip'),
+        photo: document.getElementById('hud-photo'),
+        photoChip: document.getElementById('hud-photo-chip'),
         score: document.getElementById('hud-score'),
         scoreChip: document.getElementById('hud-score-chip'),
         lives: document.getElementById('hud-lives'),
@@ -481,6 +515,8 @@
       this.lives = CONFIG.MAX_LIVES;
       this.invulnerableTimer = 0;
       this.currentSpeedMultiplier = 1.0;
+      this.lakeshoreHintShown = false;
+      this.bridgeLakeReminderShown = false;
       this.resetBridgeCollapseState();
 
       this.player = {
@@ -969,6 +1005,24 @@
         }
       }
 
+      // Užšalusio ežero saugus pėdsakų takas iki šiaurinės pakrantės jungties
+      for (const track of CONFIG.THIN_ICE_TRACKS || []) {
+        if (track.length < 2) continue;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(104, 214, 152, 0.72)';
+        ctx.lineWidth = 2.6;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(track[0][0] * scaleX, track[0][1] * scaleY);
+        for (let i = 1; i < track.length; i++) {
+          ctx.lineTo(track[i][0] * scaleX, track[i][1] * scaleY);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
       // Pagrindinės kliūtys (be teksto etikečių)
       for (const obs of CONFIG.OBSTACLES) {
         if (obs.shape === 'rect') {
@@ -1040,6 +1094,46 @@
 
       // 20 trukdis – Pabėgusio šešėlio su pavogta šuke žymeklis apžvalginiame žemėlapyje
       this.drawStolenShadowMapMarker(ctx, scaleX, scaleY, 5.4);
+
+      // Aiškus ženklas apžvalginiame žemėlapyje, jei užšalusiame ežere dar liko nesurinktų šukių + pietinio įėjimo rodyklė
+      const remainingLakeShards = this.shards.filter((s) => s.enabledInMvp && !s.collected && s.zoneId === 'frozen_lake').length;
+      if (remainingLakeShards > 0) {
+        const lakeZone = (CONFIG.ZONES || []).find((z) => z.id === 'frozen_lake');
+        const lakeCp = (this.checkpoints || []).find((c) => c.id === 'cp-lake');
+        if (lakeCp) {
+          const ex = (lakeCp.x - 120) * scaleX;
+          const ey = lakeCp.y * scaleY;
+          ctx.save();
+          ctx.fillStyle = '#7fd4f5';
+          ctx.beginPath();
+          ctx.moveTo(ex + 9, ey);
+          ctx.lineTo(ex - 2, ey - 5);
+          ctx.lineTo(ex + 1, ey);
+          ctx.lineTo(ex - 2, ey + 5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+        if (lakeZone) {
+          const bx = (lakeZone.bounds.x + lakeZone.bounds.w * 0.48) * scaleX;
+          const by = (lakeZone.bounds.y + lakeZone.bounds.h * 0.84) * scaleY;
+          const label = `✦ ${remainingLakeShards} ežere`;
+          ctx.save();
+          ctx.font = '700 10px Inter, system-ui, sans-serif';
+          const tw = ctx.measureText(label).width;
+          roundedRectPath(ctx, bx - tw / 2 - 7, by - 9, tw + 14, 18, 9);
+          ctx.fillStyle = 'rgba(11, 25, 40, 0.88)';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(246, 209, 114, 0.85)';
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+          ctx.fillStyle = '#f6d172';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(label, bx, by + 0.5);
+          ctx.restore();
+        }
+      }
 
       // Veikėjo dabartinė pozicija
       const px = this.player.x * scaleX;
@@ -1744,9 +1838,9 @@
       this.lives = CONFIG.MAX_LIVES;
       this.invulnerableTimer = CONFIG.INVULNERABILITY_SECONDS;
 
-      // Grąžiname laikmatį į tikslią reikšmę, buvusią aktyvavus šį checkpoint
+      // Grąžiname laikmatį į tikslią reikšmę, buvusią aktyvavus šį checkpoint (saugiai apribojant [1, TOTAL_TIME_SECONDS])
       if (typeof cp.savedRemainingTime === 'number') {
-        this.remainingTime = cp.savedRemainingTime;
+        this.remainingTime = clamp(cp.savedRemainingTime, 1, CONFIG.TOTAL_TIME_SECONDS);
       }
 
       this.currentZone = this.findZoneAt(this.player.x, this.player.y);
@@ -1904,6 +1998,9 @@
           p.jumpTimer = 0;
           p.jumpHeight = 0;
           bc.safeGraceTimer = cfg.safeGraceAfterFall || 2.2;
+          if (this.sabotageManager && typeof this.sabotageManager.notifyPlayerTeleported === 'function') {
+            this.sabotageManager.notifyPlayerTeleported(this.getSabotageContext());
+          }
           bc.lastX = p.x;
           bc.lastY = p.y;
           this.showToast(
@@ -2014,6 +2111,55 @@
       }
     }
 
+    isPlayerInCaveFinaleZone() {
+      const zone = CONFIG.CAVE_FINALE_ZONE;
+      if (!zone || !zone.center || !this.player) return false;
+      const dist = Math.hypot(this.player.x - zone.center.x, this.player.y - zone.center.y);
+      return (
+        dist <= zone.triggerRadius ||
+        (this.player.x >= zone.thresholdX && this.player.y >= zone.yMin && this.player.y <= zone.yMax)
+      );
+    }
+
+    renderCaveFinaleThreshold(ctx) {
+      const zone = CONFIG.CAVE_FINALE_ZONE;
+      if (!zone || !zone.center) return;
+      const t = this.elapsedVisualTime || 0;
+      const pulse = 0.5 + 0.5 * Math.sin(t * 2.6);
+      const { x, y } = zone.center;
+      const r = zone.triggerRadius || 254;
+
+      ctx.save();
+      // Subtilus finalinio olos slenksčio švytėjimas prie Šukės #12 (paruošta 21-ajam trukdžiui, neardant #10 ir #11)
+      const glow = ctx.createRadialGradient(x, y, 22, x, y, r);
+      glow.addColorStop(0, `rgba(246, 209, 114, ${(0.14 + pulse * 0.06).toFixed(3)})`);
+      glow.addColorStop(0.65, `rgba(116, 224, 152, ${(0.08 + pulse * 0.04).toFixed(3)})`);
+      glow.addColorStop(1, 'rgba(116, 224, 152, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Išorinis akmeninio slenksčio žiedas aplink #12 šukę
+      ctx.strokeStyle = `rgba(246, 209, 114, ${(0.24 + pulse * 0.16).toFixed(3)})`;
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([12, 10]);
+      ctx.lineDashOffset = -t * 14;
+      ctx.beginPath();
+      ctx.arc(x, y, r * 0.78, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Subtili įėjimo slenksčio linija vakarinėje #12 zonos pusėje
+      ctx.strokeStyle = `rgba(146, 232, 174, ${(0.22 + pulse * 0.14).toFixed(3)})`;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(zone.thresholdX, zone.yMin + 30);
+      ctx.lineTo(zone.thresholdX, zone.yMax - 30);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     checkCheckpoints() {
       for (const cp of this.checkpoints) {
         const dx = this.player.x - cp.x;
@@ -2099,6 +2245,7 @@
       this.audio.setMusicDucked(true);
       this.typewriter.activeShard = shard;
       this.typewriter.stolenShardPending = null;
+      this.typewriter.grinchFinalePending = null;
       this.typewriter.fullText = shard.storyText;
       this.typewriter.visibleChars = 0;
       this.typewriter.isReplayReview = isReplayReview;
@@ -2148,6 +2295,7 @@
       this.audio.setMusicDucked(true);
       this.typewriter.activeShard = shard;
       this.typewriter.stolenShardPending = { shard, onClaimed, onCancel };
+      this.typewriter.grinchFinalePending = null;
       this.typewriter.fullText = cfg.elfWhisper || '„Kalėdų Senelis liepė jos neatiduoti.“';
       this.typewriter.visibleChars = 0;
       this.typewriter.isReplayReview = false;
@@ -2185,8 +2333,114 @@
       }, CONFIG.TYPEWRITER_CHAR_MS);
     }
 
+    openGrinchFinaleModal(shard, onComplete) {
+      if (!shard || !this.ui.modalStory) return;
+      this.stopTypewriter();
+      this.setActionPrompt(null);
+      this.keys.clear();
+
+      this.state = GAME_STATE.STORY_CARD;
+      this.audio.setBlizzardIntensity(0);
+      this.audio.setMusicDucked(true);
+      this.typewriter.activeShard = shard;
+      this.typewriter.stolenShardPending = null;
+      this.typewriter.grinchFinalePending = { shard, slide: 1, onComplete };
+      this.typewriter.fullText = shard.storyText;
+      this.typewriter.visibleChars = 0;
+      this.typewriter.isReplayReview = false;
+
+      const cardEl = this.ui.modalStory.querySelector('.story-card');
+      if (cardEl) {
+        cardEl.classList.remove('is-fake-shard');
+        cardEl.classList.remove('is-stolen-shard');
+      }
+
+      // 1-oji skaidrė: #12 šukės istorija („Sustojusi muzikinė dėžutė“)
+      this.ui.storyBadge.textContent = `Šukė #${shard.id} • ${shard.zoneName}`;
+      this.ui.storyTitle.textContent = shard.title;
+      this.ui.storyPausePill.textContent = '⏸ Laikmatis pristabdytas';
+      this.ui.storyIllustration.innerHTML = buildStoryIllustrationSvg(shard.illustrationType || 'cave_musicbox');
+      this.ui.storyText.textContent = '';
+      this.ui.typewriterCursor.classList.remove('hidden');
+      this.ui.btnStorySkip.style.visibility = 'visible';
+      this.ui.btnStoryContinue.textContent = 'Atidaryti Grinčo laišką';
+
+      this.ui.modalStory.classList.add('active');
+      this.updateHud();
+
+      this.typewriter.timerId = setInterval(() => {
+        this.typewriter.visibleChars += 1;
+        const nextChar = this.typewriter.fullText[this.typewriter.visibleChars - 1];
+        this.ui.storyText.textContent = this.typewriter.fullText.slice(0, this.typewriter.visibleChars);
+
+        if (nextChar && !/\s/.test(nextChar) && this.typewriter.visibleChars % 3 === 1) {
+          this.audio.playTypeTick();
+        }
+
+        if (this.typewriter.visibleChars >= this.typewriter.fullText.length) {
+          this.completeTypewriterImmediately();
+        }
+      }, CONFIG.TYPEWRITER_CHAR_MS);
+    }
+
     handleStoryContinue() {
       if (this.state !== GAME_STATE.STORY_CARD) return;
+
+      // 21 trukdis („Susidūrimas su Grinču“): vienas modalas su 2 skaidrėmis –
+      // 1) #12 šukės istorija -> 2) Grinčo laiškas Kalėdų Seneliui -> tik tada #12 įskaitoma į 12/12 pergalę!
+      if (this.typewriter.grinchFinalePending) {
+        const finale = this.typewriter.grinchFinalePending;
+        if (finale.slide === 1) {
+          finale.slide = 2;
+          this.stopTypewriter();
+          const cfg21 = CONFIG.GRINCH_FINALE || {};
+          this.typewriter.fullText =
+            cfg21.grinchLetterText ||
+            '„Kalėdų Seneli, 1976-aisiais aš laukiau ne dovanų – laukiau, kad grįši, kai nurims pūga. Kai nebegrįžai, maniau, kad buvau ištrintas. Štai šukė, kurią saugojau – tik nepalik dar vieno vaiko tamsoje.“';
+          this.typewriter.visibleChars = 0;
+
+          this.ui.storyBadge.textContent = '✉ Dėžutė su Grinčo laišku • 1976 m.';
+          this.ui.storyTitle.textContent = cfg21.grinchLetterTitle || 'Grinčo laiškas Kalėdų Seneliui';
+          this.ui.storyIllustration.innerHTML = buildStoryIllustrationSvg('grinch_letter_box');
+          this.ui.storyText.textContent = '';
+          this.ui.typewriterCursor.classList.remove('hidden');
+          this.ui.btnStorySkip.style.visibility = 'visible';
+          this.ui.btnStoryContinue.textContent = 'Paimti #12 šukę ir grąžinti šviesą';
+
+          this.typewriter.timerId = setInterval(() => {
+            this.typewriter.visibleChars += 1;
+            const nextChar = this.typewriter.fullText[this.typewriter.visibleChars - 1];
+            this.ui.storyText.textContent = this.typewriter.fullText.slice(0, this.typewriter.visibleChars);
+
+            if (nextChar && !/\s/.test(nextChar) && this.typewriter.visibleChars % 3 === 1) {
+              this.audio.playTypeTick();
+            }
+
+            if (this.typewriter.visibleChars >= this.typewriter.fullText.length) {
+              this.completeTypewriterImmediately();
+            }
+          }, CONFIG.TYPEWRITER_CHAR_MS);
+          return;
+        }
+
+        // 2-oji skaidrė užbaigta – dabar įskaitome #12 šukę į 12/12 pergalę ir rikiuojamą istorijos sąrašą
+        this.typewriter.grinchFinalePending = null;
+        const shard = finale.shard;
+        if (shard && !shard.collected) {
+          shard.collected = true;
+          this.collectedClues.push(shard);
+          this.collectedClues.sort((a, b) => a.id - b.id);
+          const reward = (CONFIG.SCORE_REWARDS && CONFIG.SCORE_REWARDS.shard) || 50;
+          this.addScore(reward);
+          this.audio.playShardPickup();
+          this.renderSidebarClues();
+        }
+        if (typeof finale.onComplete === 'function') {
+          finale.onComplete();
+        }
+        this.closeStoryCard();
+        return;
+      }
 
       // Jei esame 20-ojo trukdžio 1-ojoje skaidrėje („Atsiimti šukę“) – įskaitome šukę ir tame pačiame modale perjungiame į 2-ąją skaidrę
       if (this.typewriter.stolenShardPending) {
@@ -2207,7 +2461,7 @@
           onClaimed();
         }
 
-        // Perjungiame tą patį modalą į 2-ąją skaidrę – įprastą Šukės #10 istorijos maketą
+        // Perjungiame tą patį modalą į 2-ąją skaidrę – įprastą Šukės #9 istorijos maketą
         this.openStoryCard(shard, false);
         return;
       }
@@ -2286,6 +2540,7 @@
       this.stopTypewriter();
       const pending = this.typewriter.stolenShardPending;
       this.typewriter.stolenShardPending = null;
+      this.typewriter.grinchFinalePending = null;
 
       this.ui.modalStory.classList.remove('active');
       if (document.activeElement && typeof document.activeElement.blur === 'function') {
@@ -2332,7 +2587,7 @@
       this.ui.victoryStats.innerHTML = `
         <div class="end-stat-box">
           <span class="end-stat-label">Surinktos šukės</span>
-          <span class="end-stat-value">${activeCount}/${CONFIG.TOTAL_SHARDS_COUNT} (MVP)</span>
+          <span class="end-stat-value">${activeCount}/${CONFIG.TOTAL_SHARDS_COUNT}</span>
         </div>
         <div class="end-stat-box">
           <span class="end-stat-label">Liko laiko</span>
@@ -2415,7 +2670,8 @@
 
       // Laikmačio mažėjimas (19 trukdis „Užburtas laikrodis“ gali pagreitinti laiką 2×)
       this.currentTimeMultiplier = this.sabotageManager.computeTimeMultiplier(sabotageContext);
-      this.remainingTime -= dt * this.currentTimeMultiplier;
+      const safeDt = clamp(dt, 0, 0.2);
+      this.remainingTime = Math.max(0, this.remainingTime - safeDt * this.currentTimeMultiplier);
       if (this.remainingTime <= 0) {
         this.triggerDefeat();
         return;
@@ -2490,10 +2746,45 @@
       }
 
       this.checkCheckpoints();
+      this.checkOrientationHints();
       this.checkGiftCollection();
       this.checkShardCollection();
       this.updateCamera(dt * 8);
       this.updateHud();
+    }
+
+    checkOrientationHints() {
+      const p = this.player;
+      const lakeCp = (this.checkpoints || []).find((c) => c.id === 'cp-lake');
+      const remainingLakeShards = this.shards.filter((s) => s.enabledInMvp && !s.collected && s.zoneId === 'frozen_lake').length;
+
+      // 1. Trumpa orientacinė užuomina prie pietinio praėjimo į Užšalusį ežerą
+      if (!this.lakeshoreHintShown && lakeCp && Math.hypot(p.x - lakeCp.x, p.y - lakeCp.y) < 300) {
+        this.lakeshoreHintShown = true;
+        this.showToast(
+          'Pietinis praėjimas į Užšalusį ežerą – sek žalius pėdsakus ant ledo, kad saugiai pasiektum šukes.',
+          'default'
+        );
+      }
+
+      // 2. Primena ties ledo tilto pradžia, jei užšalusiame ežere pietuose dar liko nesurinktų šukių
+      if (!this.bridgeLakeReminderShown && remainingLakeShards > 0) {
+        const bridge = (CONFIG.TERRAIN_FEATURES || []).find((f) => f.type === 'bridge');
+        if (
+          bridge &&
+          p.x >= bridge.x - 210 &&
+          p.x <= bridge.x + 110 &&
+          p.y >= bridge.y - 120 &&
+          p.y <= bridge.y + bridge.h + 120
+        ) {
+          this.bridgeLakeReminderShown = true;
+          const word = remainingLakeShards === 1 ? 'nesurinkta šukė' : 'nesurinktos šukės';
+          this.showToast(
+            `Pietuose ant Užšalusio ežero dar liko ${remainingLakeShards} ${word} – pietinis kelias per dirbtuvių pakrantę veda prie jų.`,
+            'gold'
+          );
+        }
+      }
     }
 
     resolveWorldAndObstacleCollisions() {
@@ -2643,6 +2934,15 @@
           if (this.ui.keyChip) {
             this.ui.keyChip.classList.add('is-unlocked');
           }
+        }
+      }
+
+      if (this.ui.photo) {
+        const sab19 = this.sabotageManager.sabotages.find((s) => s.id === 'grinch-19-enchanted-clock');
+        const hasPhoto = Boolean(sab19 && typeof sab19.isSolved === 'function' && sab19.isSolved());
+        this.ui.photo.textContent = hasPhoto ? '1/1' : '0/1';
+        if (this.ui.photoChip) {
+          this.ui.photoChip.classList.toggle('is-unlocked', hasPhoto);
         }
       }
 
@@ -2811,6 +3111,7 @@
 
       this.renderZones(ctx);
       this.renderTerrainFeatures(ctx);
+      this.renderCaveFinaleThreshold(ctx);
       this.renderIceBridgeCollapse(ctx);
 
       const sabotageContext = this.getSabotageContext();
@@ -3508,6 +3809,35 @@
         ctx.fillRect(b.x * scaleX + 2, b.y * scaleY + 2, b.w * scaleX - 4, b.h * scaleY - 4);
       }
       ctx.globalAlpha = 1;
+
+      // Pagrindiniai sausumos takai (įskaitant šiaurinę ežero pakrantę) ir ežero takelis mini žemėlapyje
+      for (const feat of CONFIG.TERRAIN_FEATURES || []) {
+        if (feat.type === 'path' && feat.points && feat.points.length > 1) {
+          ctx.strokeStyle = 'rgba(220, 238, 252, 0.34)';
+          ctx.lineWidth = 1.6;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+          ctx.moveTo(feat.points[0][0] * scaleX, feat.points[0][1] * scaleY);
+          for (let i = 1; i < feat.points.length; i++) {
+            ctx.lineTo(feat.points[i][0] * scaleX, feat.points[i][1] * scaleY);
+          }
+          ctx.stroke();
+        }
+      }
+      for (const track of CONFIG.THIN_ICE_TRACKS || []) {
+        if (track.length < 2) continue;
+        ctx.strokeStyle = 'rgba(104, 214, 152, 0.65)';
+        ctx.lineWidth = 1.4;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(track[0][0] * scaleX, track[0][1] * scaleY);
+        for (let i = 1; i < track.length; i++) {
+          ctx.lineTo(track[i][0] * scaleX, track[i][1] * scaleY);
+        }
+        ctx.stroke();
+      }
 
       // Kontroliniai taškai
       for (const cp of this.checkpoints) {

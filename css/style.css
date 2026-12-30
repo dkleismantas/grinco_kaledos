@@ -1315,6 +1315,15 @@ body {
   color: #8cf0ac;
 }
 
+.hud-photo-chip.is-unlocked {
+  border-color: rgba(246, 209, 114, 0.72);
+  box-shadow: 0 0 12px rgba(246, 209, 114, 0.28);
+}
+
+.hud-photo-chip.is-unlocked .hud-stat-value {
+  color: #ffe28a;
+}
+
 /* Points HUD chip & Penguin gift interaction button (13 trukdis) */
 .hud-score-chip {
   border-color: rgba(246, 209, 114, 0.34);
